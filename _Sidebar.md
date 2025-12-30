@@ -1,6 +1,6 @@
 <h1> 🏠 H O M E </h1>
     <ul>
-        <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki"> HOME</a> </li>
+        <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki"> Home</a> </li>
         <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8-%EB%B9%84%EC%A0%84"> Vision</a> </li>
         <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Roadmap%E2%80%90Template"> Roadmap</a> </li>
     </ul>
