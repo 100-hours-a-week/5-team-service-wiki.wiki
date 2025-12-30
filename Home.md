@@ -71,8 +71,9 @@
 |------|------|
 | Frontend | Typescript, React, vite, pnpm (+ 추가 예정) |
 | Backend | Java, Spring Boot, MySQL, Redis |
-| DevOps | *(추후 작성 필요)* |
-| AI | *(추후 작성 필요)* |
+| DevOps | AWS, GCP, GitHub Actions, Docker |
+| AI     | FastAPI, Python, TensorFlow     |
+
 
 <br>
 
