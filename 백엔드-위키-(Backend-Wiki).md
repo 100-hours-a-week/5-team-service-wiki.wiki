@@ -118,8 +118,7 @@ deploy |
 <br />
 
 ## ERD
-> ERD 이미지 또는 링크 삽입
-
+> https://www.erdcloud.com/d/r4Z6Ryjou2Qb2GPH2
 <br />
 
 ## API
