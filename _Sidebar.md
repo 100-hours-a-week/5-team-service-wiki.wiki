@@ -1,8 +1,8 @@
 <h1> 🏠 H O M E </h1>
     <ul>
         <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki"> Home</a> </li>
-        <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8-%EB%B9%84%EC%A0%84"> Vision</a> </li>
-        <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Roadmap%E2%80%90Template"> Roadmap</a> </li>
+<li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%EB%8D%B0%EC%9D%BC%EB%A6%AC-%EC%8A%A4%ED%81%AC%EB%9F%BC
+"> Daily Scrum</a> </li>
     </ul>
 
 <h1> 📕 W I K I </h1>
@@ -25,5 +25,10 @@
 <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/5%ED%8C%80-%EA%B7%9C%EC%B9%99"> Rule </a> </li>
     </ul>
 
+<h1> 👀 E T C </h1>
+<ul>
+       <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8-%EB%B9%84%EC%A0%84"> Vision</a> </li>
+        <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Roadmap%E2%80%90Template"> Roadmap</a> </li>
+    </ul>
 
 <br />
