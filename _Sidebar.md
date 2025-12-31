@@ -22,6 +22,7 @@
     <ul>
         <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%ED%8C%80%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8-%EA%B3%B5%EC%A7%80-%EB%AA%A8%EC%9D%8C"> Notice </a> </li>
 <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/5%ED%8C%80-%EA%B7%9C%EC%B9%99"> Rule </a> </li>
+<li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/PM-PL-%EB%AF%B8%ED%8C%85-%EA%B0%80%EC%9D%B4%EB%93%9C-(Meeting)"> Meeting Guide </a> </li>
     </ul>
 
 <h1> 👀 E T C </h1>
