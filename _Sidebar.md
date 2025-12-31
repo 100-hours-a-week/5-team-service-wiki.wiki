@@ -13,7 +13,10 @@
 
 <h1> 🗓️ P L A N </h1>
     <ul>
-        <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%ED%94%84%EB%A1%9C%EB%8D%95%ED%8A%B8-%EB%B0%B1%EB%A1%9C%EA%B7%B8-(Product-Backlog)"> Product Backlog</a> </li>
+<li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Sprint%E2%80%90Planning%E2%80%90Template"> Sprint Planning</a> </li>
+<li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Release%E2%80%90Planning%E2%80%90Template"> Release Planning</a> </li>
+<li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%ED%94%84%EB%A1%9C%EB%8D%95%ED%8A%B8-%EB%B0%B1%EB%A1%9C%EA%B7%B8-(Product-Backlog)"> Product Backlog</a> </li>
+<li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Sprint%E2%80%90Backlog%E2%80%90Template"> Sprint Backlog</a> </li>
     </ul>
 
 <h1> 🔥 N O T I C E </h1>
