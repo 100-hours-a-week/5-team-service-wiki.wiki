@@ -8,6 +8,7 @@
     <ul>
         <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%EB%B0%B1%EC%97%94%EB%93%9C-%EC%9C%84%ED%82%A4-(Backend-Wiki)"> BE Wiki</a> </li>
         <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%ED%94%84%EB%A1%A0%ED%8A%B8%EC%97%94%EB%93%9C-%EC%9C%84%ED%82%A4-(Frontend-Wiki)"> FE Wiki</a></li>
+        <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Cloud-Wiki"> Cloud Wiki</a></li>
     </ul>
 
 <h1> 🗓️ P L A N </h1>
