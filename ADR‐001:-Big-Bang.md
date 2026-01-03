@@ -116,6 +116,5 @@
 
 ### **Related Documents**
 
-- 👉 **Runbook: Big Bang Deployment 실행 가이드**
-    
-    ([operations/runbook-big-bang-deployment.md](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Runbook:-Big-Bang-Deployment))
+- 👉 **[Runbook: Big Bang Deployment 실행 가이드]**(https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Runbook:-Big-Bang-Deployment)
+   
