@@ -35,20 +35,20 @@ ps aux | grep app
 kill <pid>
 ```
 
-1. 코드 업데이트
+3. 코드 업데이트
 
 ```
 git pull origin main
 ```
 
-1. 빌드
+4. 빌드
 
 ```
 ./gradlew build   # backend 예시
 ```
 
-1. 서버 재기동
-2. 로그 확인
+5. 서버 재기동
+6. 로그 확인
 
 ```
 tail -f logs/app.log
@@ -73,14 +73,14 @@ tail -f logs/app.log
 git log --oneline
 ```
 
-1. 이전 버전 체크아웃
+2. 이전 버전 체크아웃
 
 ```
 git checkout <commit-hash>
 ```
 
-1. 재빌드 & 재기동
-2. Health Check 확인
+3. 재빌드 & 재기동
+4. Health Check 확인
 
 ---
 
