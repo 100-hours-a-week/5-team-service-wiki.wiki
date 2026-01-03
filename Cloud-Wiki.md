@@ -22,7 +22,7 @@
 ---
 
 ## Phase 1 — 초기 운영: Big Bang 수작업 배포
-👉 문서: [Big Bang 방식 수작업 배포 설계] https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%EC%B4%88%EA%B8%B0-%EC%9A%B4%EC%98%81-%EC%A0%84%EB%9E%B5-%E2%80%90-BigBang
+👉 문서: [Big Bang 방식 수작업 배포 설계] (https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%EC%B4%88%EA%B8%B0-%EC%9A%B4%EC%98%81-%EC%A0%84%EB%9E%B5-%E2%80%90-BigBang)
 
 ## Phase 2 — 협업 안정화: CI 파이프라인 도입
 👉 문서: [CI(지속적 통합) 파이프라인 구축 설계]
