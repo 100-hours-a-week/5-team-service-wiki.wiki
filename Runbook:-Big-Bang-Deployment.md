@@ -97,4 +97,4 @@ git checkout <commit-hash>
 
 ## **6. 참고 ADR**
 
-- ADR-001: Big Bang Deployment 전략(https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR%E2%80%90001:-Big-Bang)
+- [ADR-001: Big Bang Deployment 전략](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR%E2%80%90001:-Big-Bang)
