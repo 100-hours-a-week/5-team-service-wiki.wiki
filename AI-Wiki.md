@@ -22,13 +22,15 @@ RAG 기반, 주간 단위 batch, 캐싱 통한 추천 서비스 설계
     - `meeting_id`, `status` 등 필터링용 데이터는 **FastAPI 내 Postgres**에 저장.
 - **Request Body**:JSON
     
-    `{
+    ```json
+    {
       "meeting_id": 101,
       "title": "경제 자유를 위한 레버리지 독서회",
       "category": "경영/경제",
       "description": "자본주의의 원리를 이해하고 실제 투자에 적용할 분들을 모집합니다.",
       "status": "RECRUITING" 
-    }`
+    }
+    ```
     
 
 ### ② 유저 온보딩 정보 동기화 (`POST /api/sync/users`)
@@ -46,12 +48,14 @@ RAG 기반, 주간 단위 batch, 캐싱 통한 추천 서비스 설계
     
 - **Request Body**:JSON
     
-    `{
+    ```json
+    {
       "user_id": 505,
       "preferences": ["경영/경제", "인문/철학"],
       "reading_volume": "한 달 2~3권",
       "purpose": ["지식 성장", "자기 계발"]
-    }`
+    }
+    ```
     
 
 ---
@@ -69,10 +73,12 @@ RAG 기반, 주간 단위 batch, 캐싱 통한 추천 서비스 설계
     3. **Fallback**: 캐시 데이터 부재 시, “추천 모임이 준비 중입니다” 카드 노출
 - **Response**:JSON
     
-    `{
+    ```json
+    {
       "user_id": 505,
       "recommendation_ids": [101, 204, 55, 12]
-    }`
+    }
+    ```
     
 
 ---
@@ -86,11 +92,3 @@ RAG 기반, 주간 단위 batch, 캐싱 통한 추천 서비스 설계
 - **기능**: 추천된 모임에 대한 유저의 반응(클릭 등)을 수집합니다.
 - **핵심 로직**: 로그를 Postgres에 적재하여, 차주 월요일 **LightGBM(V2) 모델의 재정렬(Ranking) 피처**로 활용합니다.
 - **Request Body**:JSON
-    
-    `{
-      "user_id": 505,
-      "meeting_id": 101,
-      "action_type": "CLICK", 
-      "timestamp": "2026-01-05T13:00:00"
-    }`
-
