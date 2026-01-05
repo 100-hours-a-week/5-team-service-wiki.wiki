@@ -35,38 +35,7 @@
     - **Time to Market 최적화**
     - 기능 검증에 리소스 집중
 <img width="960" height="665" alt="스크린샷 2026-01-05 오후 10 07 39" src="https://github.com/user-attachments/assets/56fcdd00-7db4-4cae-b398-139661276600" />
-A. 외부 접속 및 보안 계층 (Traffic Flow)
-사용자가 서비스에 안전하게 접속하기 위한 관문입니다.
 
-Route 53: 사용자가 입력한 도메인을 EC2의 **탄력적 IP(EIP)**와 매핑하여 서비스로 연결하는 이정표 역할을 수행합니다.
-
-IGW (Internet Gateway): VPC 내부 자원들이 외부 인터넷과 통신할 수 있는 유일한 통로입니다.
-
-VPC & Subnet: Public과 Private 서브넷을 분리하여 데이터베이스 등 주요 자원을 외부 노출로부터 격리하고 보안성을 확보합니다.
-
-NAT Instance: Private 서브넷 인스턴스들의 아웃바운드 통신(패치/업데이트)을 담당하며, Proxy, SSL 종단, Bastion(SSH) 기능을 통합 수행하여 비용을 절감합니다.
-
-B. 웹 서버 및 라우팅 계층 (Web/Reverse Proxy)
-인스턴스 내부의 트래픽 흐름을 제어합니다.
-
-NGINX: 리버스 프록시로서 80(HTTP)/443(HTTPS) 요청을 받아 포트별로 서비스를 분산합니다.
-
-/ (루트) 요청 → Next.js (Port 3000)
-
-/api 요청 → Spring Boot (Port 8080)
-
-HTTPS (Let's Encrypt): Nginx에 무료 인증서를 설치하여 보안 통신을 적용합니다.
-
-C. 애플리케이션 및 데이터 계층 (Application & DB)
-비즈니스 로직과 데이터 처리가 이루어지는 핵심부입니다.
-
-Next.js: 화면 렌더링 및 SSR(서버 사이드 렌더링)을 수행합니다.
-
-Spring Boot: 회원 관리, 모임 생성 등 서비스의 메인 비즈니스 로직을 담당합니다.
-
-MySQL(RDS): 모든 서비스 데이터(사용자 정보, 모임 기록 등)를 저장하는 중앙 관계형 저장소입니다.
-
-Gemini(AI) API Server: 지능형 모임 추천 및 데이터 분석을 수행하는 서비스의 핵심 AI 엔진입니다.
 ---
 
 ### **2. Problem Statement (해결하려는 문제)**
