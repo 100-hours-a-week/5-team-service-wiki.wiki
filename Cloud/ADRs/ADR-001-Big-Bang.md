@@ -22,6 +22,7 @@
 ---
 
 ### **1. Context (현재 상황과 제약)**
+<img width="960" height="665" alt="스크린샷 2026-01-05 오후 10 07 39" src="https://github.com/user-attachments/assets/e42f7c5f-2d9e-4706-87e5-5f9adbb3444b" />
 
 - 프로젝트 성격: 소규모 팀프로젝트
 - 단계: MVP / 초기 런칭 전
