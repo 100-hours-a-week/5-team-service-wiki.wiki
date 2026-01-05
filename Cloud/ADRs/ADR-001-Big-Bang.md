@@ -34,7 +34,7 @@
 - 목표:
     - **Time to Market 최적화**
     - 기능 검증에 리소스 집중
-<img width="845" height="584" alt="스크린샷 2026-01-05 오후 11 19 13" src="https://github.com/user-attachments/assets/7aa922cd-6523-4cba-a210-252f15782a8d" />
+<img width="875" height="569" alt="스크린샷 2026-01-06 오전 8 51 11" src="https://github.com/user-attachments/assets/16b4d8a8-efea-496c-b62b-44d8c1f180cc" />
 
 
 ### **네트워크 구조**
