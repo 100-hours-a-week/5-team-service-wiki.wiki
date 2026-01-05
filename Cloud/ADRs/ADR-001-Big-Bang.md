@@ -36,6 +36,36 @@
     - 기능 검증에 리소스 집중
 <img width="960" height="665" alt="스크린샷 2026-01-05 오후 10 07 39" src="https://github.com/user-attachments/assets/56fcdd00-7db4-4cae-b398-139661276600" />
 
+### **외부 접속 및 보안 계층**
+
+- **VPC** 
+    - 독립된 가상 네트워크를 구축하고 Public/Private Subnet을 분리하여 데이터베이스 등 핵심 자원을 외부망으로부터 격리합니다.
+- **IGW**
+    - VPC 내부 자원이 인터넷과 통신할 수 있는 공식 관문 역할을 수행합니다.
+- **NAT Instance**: 
+    - Private 서브넷의 자원들이 보안을 유지하며 외부 패치나 API(Gemini 등)를 호출할 수 있도록 아웃바운드 통로를 제공합니다. 비용 절감을 위해 고정 비용이 비싼 NAT Gateway 대신 채택하며, Bastion Host(SSH) 기능을 겸하여 운영 효율을 극대화합니다.
+- **Route 53 & EIP**: 
+    - 사용자가 입력한 도메인을 EC2의 탄력적 IP(EIP)와 매핑하여 안정적인 서비스 접속 경로(A 레코드)를 제공합니다.
+
+### **웹 서버 및 라우팅 계층**
+
+- **NGINX** 
+    - 리버스 프록시로서 80(HTTP)/443(HTTPS) 요청을 수신하여 적절한 서비스 포트로 전달합니다.
+    - / (Root) 요청 → Next.js (Port 3000)
+    - /api 요청 → Spring Boot (Port 8080)
+- **SSL**
+    - NGINX에 무료 인증서(Let's Encrypt)를 설치하여 보안 통신(HTTPS) 및 SSL 종단 역할을 수행합니다.
+
+### **애플리케이션 및 데이터 계층**
+
+- **Next.js** 
+    - 사용자 UI 렌더링 및 서버 사이드 렌더링(SSR)을 수행합니다.
+- **Spring Boot**
+    - 메인 비즈니스 로직, 회원 관리, 모임 생성 등 핵심 API를 담당합니다.
+- **MySQL(RDS)**
+    - 사용자 정보 및 모임 기록을 저장하는 중앙 관계형 저장소입니다. (Private Subnet 배치)
+- **Gemini(AI) API Server**
+    - 지능형 모임 추천 및 데이터 분석 로직을 처리하는 핵심 AI 엔진입니다.
 ---
 
 ### **2. Problem Statement (해결하려는 문제)**
