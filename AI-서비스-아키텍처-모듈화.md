@@ -56,7 +56,7 @@ FastAPI 추천 엔진 | 주간 단위 배치 데이터 수집, SBERT 임베딩 �
 <hr>
 <h2>4. 모듈화로 기대되는 효과와 장점</h2>
 <ul>
-<li><strong>독립적 확장성</strong>: 연산량이 많은 LightGBM 학습 시에만 RunPod(GPU)을 연동하거나 인스턴스를 확장함으로써 인프라 비용 최적화.</li>
+<li><strong>독립적 확장성</strong>: 연산량이 많은 LightGBM(임시) 학습 시에만 RunPod(GPU)을 연동하거나 인스턴스를 확장함으로써 인프라 비용 최적화.</li>
 <li><strong>배포 유연성</strong>: 추천 알고리즘 수정(예: SBERT에서 다른 임베딩 모델로 교체) 시에도 메인 서비스(Spring)의 재배포 없이 FastAPI 모듈만 업데이트 가능.</li>
 <li><strong>기술 최적화</strong>: Java(Spring)가 약한 머신러닝 생태계를 Python(FastAPI) 모듈로 분리하여 각 도메인에 최적화된 언어 및 라이브러리(FAISS, LightGBM) 활용.</li>
 </ul>
