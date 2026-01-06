@@ -83,16 +83,16 @@
 $0.026/m) + EBS(SSD, 50GB gp3)
     - 서비스 특성상 MVP 단계에서 급격한 트래픽 증가가 일어날 가능성 적음
     - 추가적인 설정없이 구성 요소들을 배포할 수 있는 정도의 스펙
-      - SpringBoot, Next.js, MySQL, Nginx를 단일 인스턴스에 배포 시
+    - SpringBoot, Next.js, MySQL, Nginx를 단일 인스턴스에 배포 시 아래와 같은 메모리 사용량 예상
     
-  | 컴포넌트 | 예상 메모리 사용량(최소~권장) | 
-  |------|--------|
-  | SpringBoot | 512MB~1GB(JVM 옵션 커스텀) |
-  | Next.js | 500~800MB |
-  | MySQL   | 512~1GB   |
-  | Nginx   | ~50MB     |
-  | OS(Linux) | ~500MB  |
-  | 합계 |약 2.1GB ~ 3.4GB|
+      | 컴포넌트 | 예상 메모리 사용량(최소~권장) | 
+      |------|--------|
+      | SpringBoot | 512MB~1GB(JVM 옵션 커스텀) |
+      | Next.js | 500~800MB |
+      | MySQL   | 512~1GB   |
+      | Nginx   | ~50MB     |
+      | OS(Linux) | ~500MB  |
+      | 합계 |약 2.1GB ~ 3.4GB|
 
   - 서버의 다운을 방지하기 위한 Swap Memory 설정 : 2~4GB 권장
   - EBS는 DB가 사용하는 양 + 로그 + Swap 공간 및 비용을 고려하여 약 50GB(약 $0.08 × 50GB = 약 $4.00)
