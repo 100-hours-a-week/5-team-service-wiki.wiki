@@ -29,15 +29,17 @@
 - **단계**: MVP / 초기 런칭 전
 
 #### 예상 사용자 규모 및 트래픽 패턴
-**현재 (MVP 단계)**:
-- DAU: ~10명 (내부 테스터)
-- 동시 접속자: 평균 2~3명
-- 배포 시간대 영향: 거의 없음
 
-**초기 런칭 후 (3개월 이내 목표)**:
+**초기 런칭 후 (MVP 버전)**:
 - **MAU: 30~50명** (안정적 사용자층)
+  - 독토리 서비스의 핵심 경험은 **모임**
+  - MVP 검증을 위해서 최소 5개의 모임이 필요
+  - 모임당 6명 이하의 인원이 있다고 하고 도서구매 부담/시간 부담 때문에 이탈률이 **약 50%**라고 가정할 경우 5개의 모임을 위해서 최소 30~50명 필요함
 - DAU: ~15명
+  - 독서 진도율 확인을 5개의 모임에서 3명씩(50%) 진행한다고 하면 약 15명의 인원이 들어옴
 - Peak 동시 접속: 20~30명 (평일 저녁 7 ~ 9시, 주말 오후 2 ~ 4시)
+  - 타겟 유저를 고려했을 경우 모임끼리 비슷한 시간대에 모임일이 겹칠 가능성이 높음
+  - 3팀 이상이 겹친다고 가정하면 peak time의 유저는 20~30명
 
 **트래픽 특성**:
 - **시간대별 편차 큼**: 평일 낮 거의 없음 → 평일 저녁/주말 오후 집중
@@ -53,31 +55,56 @@
 
 #### 목표
 - **Time to Market 최적화**: 배포 복잡도보다 기능 출시 속도 우선
-- **기능 검증에 리소스 집중**: "도서 기반 모임 매칭 알고리즘"이 실제 작동하는지 검증이 핵심
+- **기능 검증에 리소스 집중**
 <img width="1007" height="435" alt="스크린샷 2026-01-06 오후 1 06 20" src="https://github.com/user-attachments/assets/942c6de0-3b63-4cf7-aebd-49228a4f0348" />
 
 
-### **네트워크 구조**
+### **인프라 구조**
+- **Cloud** AWS
+  - cloud 담당 인원들의 학습 곡선이 가장 적고, 가장 빠르게 인프라를 구성할 수 있기 때문에 선택하였습니다.
 
 - **VPC** 
-    - AWS 상에서 독립된 가상 네트워크(VPC)를 구성하여 모든 리소스를 하나의 네트워크 경계 내에서 관리합니다.
     - 초기 단계에서는 단일 Public Subnet 구조를 채택하여 네트워크 구성 및 운영 복잡도를 최소화하였습니다.
-- **IGW**
-    - VPC 내부 자원이 인터넷과 통신할 수 있는 공식 관문 역할을 수행합니다.
-- **Route 53 & EIP**: 
+- **Route 53**: 
     - 사용자가 입력한 도메인을 EC2의 탄력적 IP(EIP)와 매핑하여 안정적인 서비스 접속 경로를 제공합니다.
-- **SSL**
-  - NGINX에 무료 인증서(Let's Encrypt)를 설치하여 보안 통신(HTTPS) 및 SSL 종단 역할을 수행합니다.
 - **Main Server**
+  - **웹 서버 (Next.js)**: React 기반의 프론트엔드
+  - **메인 서버 (Spring Boot)**: Java 기반의 백엔드 API 서비스
+  - **NGINX**: 리버스 프록시로서 80(HTTP)/443(HTTPS) 요청을 수신하여 적절한 서비스 포트로 전달합니다.
+    - `/` (Root) 요청 → Next.js (Port 3000)
+    - `/api` 요청 → Spring Boot (Port 8080)
+    - url에서 포트를 노출하지 않을 수 있음
+    - SSL 종단
+  - **Database (MySQL)**
+    - 관계형 데이터베이스
+  
   - 퍼블릭 서브넷에 위치한 단일 EC2 인스턴스에서 서비스의 핵심 구성 요소를 통합 운영합니다.
-    - **NGINX**: 리버스 프록시로서 80(HTTP)/443(HTTPS) 요청을 수신하여 적절한 서비스 포트로 전달합니다.
-      - `/` (Root) 요청 → Next.js (Port 3000)
-      - `/api` 요청 → Spring Boot (Port 8080)
-    - **웹 서버 (Next.js)**: React 기반의 프론트엔드
-    - **메인 서버 (Spring Boot)**: Java 기반의 백엔드 API 서비스
-- **Database (RDS)**
-  - 데이터의 안전성과 무결성을 보장하기 위한 매니지드 관계형 데이터베이스입니다.
-    - MySQL: 모든 서비스 데이터를 저장하는 중앙 저장소
+  - 인스턴스 스펙 : AWS `t3.medium`(intel, vCPUs: 2, Memory(GiB): 4.0,
+$0.026/m) + EBS(SSD, 50GB gp3)
+    - 서비스 특성상 MVP 단계에서 급격한 트래픽 증가가 일어날 가능성 적음
+    - 추가적인 설정없이 구성 요소들을 배포할 수 있는 정도의 스펙
+      - SpringBoot, Next.js, MySQL, Nginx를 단일 인스턴스에 배포 시
+    
+  | 컴포넌트 | 예상 메모리 사용량(최소~권장) | 
+  |------|--------|
+  | SpringBoot | 512MB~1GB(JVM 옵션 커스텀) |
+  | Next.js | 500~800MB |
+  | MySQL   | 512~1GB   |
+  | Nginx   | ~50MB     |
+  | OS(Linux) | ~500MB  |
+  | 합계 |약 2.1GB ~ 3.4GB|
+
+  - 서버의 다운을 방지하기 위한 Swap Memory 설정 : 2~4GB 권장
+  - EBS는 DB가 사용하는 양 + 로그 + Swap 공간 및 비용을 고려하여 약 50GB(약 $0.08 × 50GB = 약 $4.00)
+
+### **한달 기준 예상 비용**
+- EC2 (`t3.medium`):시간당 $0.026 × 730시간 = 약 $19.00
+- EBS : $0.08 × 50GB = 약 $4.00
+- Elastic IP (공인 IP):시간당 $0.005 × 730시간 = 약 $3.65
+- 데이터 전송료 (Data Transfer): 초기라 트래픽이 적다면 거의 0원에 가깝지만, 여유 있게 $1.00 잡음.
+
+👉 총 예상 비용: 약 $26.65 (한화 약 38,000원 ~ 40,000원)
+
 ---
 
 ### **2. Problem Statement (해결하려는 문제)**
@@ -95,61 +122,12 @@
 - **Big Bang Deployment + Makefile 기반 배포**를 1단계 전략으로 채택
 - GitHub main 브랜치를 기준으로:
     - 운영 서버에서 직접 pull & restart
-- 배포는 **저트래픽 시간대**에 수행 (평일 오전 10 ~ 11시 또는 오후 2 ~ 4시)
+- 배포는 **저트래픽 시간대**에 수행 (평일 오전 10 ~ 11시 또는 새벽 2 ~ 4시)
 - Makefile 통합 스크립트 기반 자동화
 
 #### 배포 프로세스
 
-**사전 준비**
-1. 로컬 환경에서 개발 및 테스트 완료
-2. GitHub main 브랜치에 코드 푸시
-3. 배포 책임자 승인 및 디스코드 공지
-
-**배포 실행 (서버에서)**
-```bash
-# 1. SSH 접속
-ssh ubuntu@server-ip
-cd /home/ubuntu
-
-# 2. 통합 배포 실행 (한 줄 명령어)
-make deploy
-```
-
-**자동 수행 작업**
-- [1/3] Backend 배포
-  - Git 백업 태그 생성 (`deploy-backup`)
-  - `git pull origin main`
-  - Gradle 빌드 (`./gradlew clean build -x test`)
-  - 기존 프로세스 종료 (Graceful Shutdown: SIGTERM → 10초 대기 → SIGKILL)
-  - 새 프로세스 시작 + Health Check (`http://localhost:8080/health`, 최대 30초)
-- [2/3] Frontend 재시작
-  - PM2 프로세스 재시작
-  - Health Check (`http://localhost:3000`, 최대 30초)
-- [3/3] Nginx Reload
-  - 설정 검증 (`nginx -t`)
-  - Reload (`systemctl reload nginx`)
-
-**배포 후 검증**
-```bash
-# 전체 상태 확인
-make status
-
-# 외부 접속 확인
-curl http://server-ip/api/health
-curl http://server-ip/
-```
-
-**롤백 (문제 발생 시)**
-```bash
-# 즉시 롤백 실행 (한 줄 명령어)
-make rollback
-
-# 동작: deploy-backup 태그로 복원 → 재빌드 → 재시작
-```
-
-**예상 소요 시간**
-- 총 배포 시간: 약 2-3분 (Backend 빌드 1~2분 포함)
-- 실제 다운타임: 약 30초 (프로세스 재시작 시간만)
+- RunBook 확인 : **[Runbook: Big Bang Deployment 실행 가이드](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Runbook-Big-Bang-Deployment)** 
 
 ---
 
@@ -193,7 +171,7 @@ make rollback
 
 ### **5. Trade-offs (우리가 인지한 한계)**
 
-- 배포 중 짧은 다운타임 발생 가능
+- 배포 중 짧은 다운타임 발생 가능(약 5분)
 - 배포 담당자의 수동 개입 필요
 - 휴먼 에러 가능성 존재
 
@@ -205,7 +183,96 @@ make rollback
 
 ---
 
-### **6. Validation Plan (검증 계획)**
+### **6. Capacity Limits & Scale-up Strategy (용량 한계 및 확장 전략)**
+
+현재의 **`Single Instance (t3.medium)`** 아키텍처가 버틸 수 있는 **이론적/경험적 한계**와, 다음 단계(Scale-up/out)로 넘어가야 하는 **구체적인 신호**를 정의합니다.
+
+#### **6.1 Current Infrastructure Limits (현재 아키텍처의 한계점)**
+
+**`t3.medium`** (2 vCPU, 4GB RAM)에 WAS, Web Server, DB가 공존하는 환경에서의 병목 지점 예측:
+
+* **예상 최대 동시 접속자 (Concurrent Users):** 약 **30~50명**
+* *근거*: Spring Boot(Tomcat 쓰레드)와 Next.js(SSR 연산)가 CPU를 공유하며, DB I/O 발생 시 CPU Credit 소모 가속화.
+
+* **Critical Bottleneck (주요 병목 구간):** **Memory (RAM)**
+* *상세*: JVM(Heap), Node.js, MySQL Buffer Pool이 4GB 메모리를 경쟁. 트래픽 피크 시 Swap 메모리 사용량이 급증하며 급격한 성능 저하(Latency Spike) 발생 가능성 높음.
+
+* **Secondary Bottleneck:** **CPU Credits (T3 Burstable)**
+* 지속적인 요청 발생 시 `CPU Credit` 고갈로 인한 강제 성능 제한(Baseline 성능으로 저하) 발생 가능.
+
+#### **6.2 User Scenario & Capacity Analysis (사용자 시나리오 기반 용량 분석)**
+
+단일 API 호출이 아닌, 실제 사용자의 서비스 이용 흐름(User Journey)을 기반으로 수용 가능한 트래픽 규모를 산정함.
+
+- Target Scenario: [탐색-가입 흐름] Home(목록 조회) → Detail(상세 조회) → Join(가입 신청)
+
+- Assumptions (MVP 기준):
+  - Session Duration: 평균 40초 체류
+  - Avg Requests per User: 4.6회 (전환율 고려 시 유저 1인당 평균 발생 API 수)
+  - Server Throughput: 50 RPS (t3.medium, DB Connection 15개 기준)
+
+- Capacity Estimation:
+
+  - Max Concurrent Users (최대 동시 접속자): 약 400~430명
+  - Bottleneck Point: 참여하기(Join) 요청이 몰리는 순간. 조회(Read)는 버티더라도, meeting_member 테이블의 Write Lock 경합으로 인해 순간적인 DB 커넥션 풀 고갈(Connection Pool Exhaustion)이 발생할 수 있음.
+
+<details>
+<summary>👉 <strong>[Click] 상세 용량 산정 근거 (Calculation Logic)</strong></summary>
+
+<br>
+
+**1. 기본 가정 (Assumptions)**
+- **Server Spec:** AWS `t3.medium` (2 vCPU, 4GB RAM)
+- **Bottleneck Resource:** DB Connection Pool (Max 15)
+  - *이유: 단일 서버에서 WAS와 DB가 자원을 공유하므로 Context Switching 비용 최소화를 위해 보수적 설정*
+- **Avg Latency:** 0.3 sec (Query Tuning 적용 기준)
+
+**2. 서버 처리량 (Server Throughput)**
+서버가 1초에 처리할 수 있는 최대 API 요청 수 (RPS)
+> **Formula:** `Max Connections / Avg Latency`
+> **Calculation:** `15 / 0.3 = 50 RPS`
+
+**3. 사용자 시나리오 부하 (User Request Pattern)**
+MVP 핵심 시나리오(탐색~신청) 기준 1인당 평균 발생 요청 수
+- **Scenario:** Home(100명 진입) → Detail(50명 전환, 5 API) → Join(10명 전환, 1 API)
+- **Avg Requests:** 4.6 Requests / User
+  - *Home (2 req) + Detail (5 req × 50%) + Join (1 req × 10%)*
+- **Avg Session Time (Think Time):** 40 sec
+
+**4. 동시 접속자 수 한계 (Capacity Limit)**
+리틀의 법칙(Little's Law) 응용
+- **User Request Rate (1인당 초당 요청):** `4.6 req / 40 sec = 0.115 RPS/User`
+- **Max Concurrent Users:**
+> **Formula:** `Server Throughput / User Request Rate`
+> **Calculation:** `50 RPS / 0.115 RPS ≈ 434 Users`
+
+**5. 결론**
+이론상 약 **430명**의 활성 사용자(Active Users) 수용 가능.
+단, 배포 직후나 마감 임박 등 트래픽 스파이크를 고려하여 **안전 임계치(Safety Margin 70%)인 300명**을 실질적 한계로 정의함.
+
+</details>
+
+#### **6.3 Scale-up Triggers (인프라 확장/변경 신호)**
+
+단순히 "느려지면"이 아닌, **모니터링 지표 기반의 명확한 교체 기준**을 설정합니다. 다음 중 하나가 **주 2회 이상** 발생 시 아키텍처 변경(ADR-Next)을 실행합니다.
+
+| 구분 | 모니터링 지표 (Threshold) | 의미 | 대응 전략 (Next Action) |
+| --- | --- | --- | --- |
+| **Memory** | **Swap 사용률 > 40% 지속** | 물리 메모리 부족으로 인한 Disk I/O(Thrashing) 발생 시작 | **1단계: DB 분리 (RDS 도입)**<br>
+
+<br>가장 메모리를 많이 점유하는 DB를 우선 분리 |
+| **CPU** | **CPU Credit Balance < 20%** | T3 인스턴스의 버스트 크레딧 고갈 임박 | **2단계: 인스턴스 Scale-up**<br>
+
+<br>(`t3.medium` → `t3.large` or `c5.large`) |
+| **Latency** | **API 응답 시간(p99) > 2.0s** | 사용자 경험을 해치는 수준의 지연 발생 | **3단계: 로드밸런서(ALB) 도입**<br>
+
+<br>단일 서버 한계 도달, 다중 서버 구성 필요 |
+| **DB** | **Disk Queue Depth > 10** | DB 처리 속도가 요청 속도를 따라가지 못함 | **RDS 도입 및 스토리지 최적화** |
+
+---
+
+
+### **7. Validation Plan (검증 계획)**
 
 - 배포 매뉴얼(Runbook)을 기준으로
     - 서로 다른 팀원이 배포 수행
@@ -215,7 +282,7 @@ make rollback
 
 ---
 
-### **7. Impact (기대 효과)**
+### **8. Impact (기대 효과)**
 
 - 개발자는 기능 구현에 집중
 - 배포 절차가 명확해져 팀 커뮤니케이션 비용 감소
@@ -223,7 +290,7 @@ make rollback
 
 ---
 
-### **8. Review Trigger (재검토 조건)**
+### **9. Review Trigger (재검토 조건)**
 
 아래 중 하나라도 충족 시 본 ADR 재검토:
 
@@ -242,7 +309,7 @@ make rollback
 
 ---
 
-### **9. Next Step (후속 계획)**
+### **10. Next Step (후속 계획)**
 
 - ADR-002: CI(지속적 통합) 도입 검토
 - ADR-003: CD(지속적 배포) 도입 검토
@@ -251,4 +318,4 @@ make rollback
 
 ### **Related Documents**
 
-- 👉 **[Runbook: Big Bang Deployment 실행 가이드](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Cloud/Runbooks/Runbook-Big-Bang-Deployment)**   
+- 👉 **[Runbook: Big Bang Deployment 실행 가이드](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Runbook-Big-Bang-Deployment)**   
