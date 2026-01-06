@@ -61,10 +61,10 @@
 
 ### **3. Decision (우리가 선택한 방향)**
 
-**"[선택한 CI 도구명] 기반 자동화된 지속적 통합 파이프라인 구축"**
+**"GitHub Action 기반 자동화된 지속적 통합 파이프라인 구축"**
 
 #### CI 도구 선택
-- **선택**: [GitHub Actions / GitLab CI / Jenkins 등]
+- **선택**: GitHub Action
 - **선택 이유**:
   - [예: GitHub Actions 선택 시] 현재 GitHub 레포지토리 사용 중으로 별도 인프라 불필요
   - [예: GitLab CI 선택 시] GitLab 사용 중이며 레포지토리와 긴밀한 통합 가능
