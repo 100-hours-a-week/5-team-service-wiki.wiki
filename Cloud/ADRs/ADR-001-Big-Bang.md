@@ -234,15 +234,14 @@ $0.026/m) + EBS(SSD, 50GB gp3)
 
 **3. 사용자 시나리오 부하 (User Request Pattern)**
 MVP 핵심 시나리오(탐색~신청) 기준 1인당 평균 발생 요청 수
-- **Scenario:** Home(100명 진입) → Detail(50명 전환, 5 API) → Join(10명 전환, 1 API)
+- **Scenario:** Home(리스트 조회, 100명 진입) → Detail(모임 상세 조회,50명 전환, 5 API) → Join(모임 참여, 10명 전환, 1 API)
 - **Avg Requests:** 4.6 Requests / User
   - *Home (2 req) + Detail (5 req × 50%) + Join (1 req × 10%)*
-- **Avg Session Time (Think Time):** 40 sec
+- **Avg Session Time (유저가 평균적으로 머무는 시간):** 40 sec
 
 **4. 동시 접속자 수 한계 (Capacity Limit)**
-리틀의 법칙(Little's Law) 응용
 - **User Request Rate (1인당 초당 요청):** `4.6 req / 40 sec = 0.115 RPS/User`
-- **Max Concurrent Users:**
+- **Max Concurrent Users(최대 동시 접속 유저):**
 > **Formula:** `Server Throughput / User Request Rate`
 > **Calculation:** `50 RPS / 0.115 RPS ≈ 434 Users`
 
