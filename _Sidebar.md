@@ -22,7 +22,6 @@
         </li>
         <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/AI-Wiki"> AI Wiki</a> </li>
 
-    </ul>
 
 <h1> 🗓️ P L A N </h1>
     <ul>
