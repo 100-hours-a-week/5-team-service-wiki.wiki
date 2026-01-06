@@ -56,8 +56,7 @@
 #### 목표
 - **Time to Market 최적화**: 배포 복잡도보다 기능 출시 속도 우선
 - **기능 검증에 리소스 집중**
-<img width="1007" height="435" alt="스크린샷 2026-01-06 오후 1 06 20" src="https://github.com/user-attachments/assets/942c6de0-3b63-4cf7-aebd-49228a4f0348" />
-
+<img width="1029" height="552" alt="스크린샷 2026-01-07 오전 12 49 20" src="https://github.com/user-attachments/assets/29c2a260-bb96-47f3-964f-d2ac5ebed396" />
 
 ### **인프라 구조**
 - **Cloud** AWS
