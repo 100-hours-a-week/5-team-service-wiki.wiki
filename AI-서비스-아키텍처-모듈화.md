@@ -63,16 +63,8 @@ FastAPI 추천 엔진 | 주간 단위 배치 데이터 수집, SBERT 임베딩 �
 <hr>
 <h2>5. 서비스 시나리오 부합 근거 (구체 사례)</h2>
 <ul>
-<li><strong>사례: 신규 유저 취향 분석 알고리즘 고도화</strong>
-<ul>
-<li><strong>이전</strong>: 단일 앱 구조에서는 알고리즘 하나를 바꿔도 전체 서비스 점검이 필요함.</li>
-<li><strong>현재 설계</strong>: FastAPI 모듈 내에서 SBERT 유사도 기반(V1)에서 LightGBM 행동 학습(V2)으로 고도화할 때, Spring 모듈은 데이터를 주고받는 인터페이스만 유지하면 되므로 영향 범위가 거의 없음</li>
-</ul>
-</li>
-<li><strong>사례: 실시간성 보장</strong>
-<ul>
+<li><strong>사례: 실시간성 보장</strong></li>
 <li>배치(Batch) 연산을 통해 미리 결과를 MySQL에 적재해두므로, 유저가 메인 페이지에 접속했을 때 AI 연산 대기 시간 없이 즉시 추천 리스트 노출 가능.</li>
 </ul>
 </li>
 </ul>
-<!-- notionvc: fc7f6c9e-7c62-4ded-b22d-6f67721cce83 -->
