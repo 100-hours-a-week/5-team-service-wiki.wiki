@@ -118,8 +118,7 @@ deploy |
 <br />
 
 ## ERD
-> https://www.erdcloud.com/d/r4Z6Ryjou2Qb2GPH2
-
+- [ERD 다이어그램](https://www.erdcloud.com/d/r4Z6Ryjou2Qb2GPH2)
 - [테이블 정의서](https://boatneck-parent-637.notion.site/2df65db607aa8022ae73d734a8b48f4d?source=copy_link)
 <br />
 
