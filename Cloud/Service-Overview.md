@@ -64,7 +64,7 @@
 * 목표: MVP를 가장 빠르고 확실하게 운영 환경에 올린다
 * 전제: 낮은 트래픽, 제한된 인력, 높은 개발 속도 요구
 * 선택 이유: CI/CD 구축은 현 시점에서 오버엔지니어링
-* 👉 문서: [Big Bang 방식 수작업 배포 설계(ADR-001)](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR%E2%80%90001:-Big-Bang)
+* 👉 문서: [Big Bang 방식 수작업 배포 설계(ADR-001)](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR-001-Big-Bang)
 
 ---
 
