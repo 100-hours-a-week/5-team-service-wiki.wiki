@@ -258,15 +258,9 @@ MVP 핵심 시나리오(탐색~신청) 기준 1인당 평균 발생 요청 수
 
 | 구분 | 모니터링 지표 (Threshold) | 의미 | 대응 전략 (Next Action) |
 | --- | --- | --- | --- |
-| **Memory** | **Swap 사용률 > 40% 지속** | 물리 메모리 부족으로 인한 Disk I/O(Thrashing) 발생 시작 | **1단계: DB 분리 (RDS 도입)**<br>
-
-<br>가장 메모리를 많이 점유하는 DB를 우선 분리 |
-| **CPU** | **CPU Credit Balance < 20%** | T3 인스턴스의 버스트 크레딧 고갈 임박 | **2단계: 인스턴스 Scale-up**<br>
-
-<br>(`t3.medium` → `t3.large` or `c5.large`) |
-| **Latency** | **API 응답 시간(p99) > 2.0s** | 사용자 경험을 해치는 수준의 지연 발생 | **3단계: 로드밸런서(ALB) 도입**<br>
-
-<br>단일 서버 한계 도달, 다중 서버 구성 필요 |
+| **Memory** | **Swap 사용률 > 40% 지속** | 물리 메모리 부족으로 인한 Disk I/O(Thrashing) 발생 시작 | **1단계: DB 분리 (RDS 도입)**<br> <br>가장 메모리를 많이 점유하는 DB를 우선 분리 |
+| **CPU** | **CPU Credit Balance < 20%** | T3 인스턴스의 버스트 크레딧 고갈 임박 | **2단계: 인스턴스 Scale-up**<br><br>(`t3.medium` → `t3.large` or `c5.large`) |
+| **Latency** | **API 응답 시간(p99) > 2.0s** | 사용자 경험을 해치는 수준의 지연 발생 | **3단계: 로드밸런서(ALB) 도입**<br><br>단일 서버 한계 도달, 다중 서버 구성 필요 |
 | **DB** | **Disk Queue Depth > 10** | DB 처리 속도가 요청 속도를 따라가지 못함 | **RDS 도입 및 스토리지 최적화** |
 
 ---
