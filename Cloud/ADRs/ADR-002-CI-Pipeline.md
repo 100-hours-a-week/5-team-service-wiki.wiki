@@ -25,7 +25,7 @@
 
 #### 서비스 현황
 - **프로젝트**: Doctori (독서 토론 모임 온라인 플랫폼)
-- **현재 배포 방식**: Big Bang Deployment (ADR-001 참조)
+- **현재 배포 방식**: Big Bang Deployment ([ADR-001 참조](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR-001-Big-Bang))
 - **단계**: MVP 단계 → 초기 사용자 피드백 수집 완료 후 개선 단계 진입 예정
 
 #### 개발 환경 및 팀 구성
