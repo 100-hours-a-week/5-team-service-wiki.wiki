@@ -71,7 +71,7 @@
 ### Phase 2 — 협업 안정화: CI 파이프라인 도입
 * 목표: 
 * 도입 조건: 
-* 핵심 가치: 
+* 핵심 가치: [CI-Pipeline(ADR-002)](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR-002-CI-Pipeline)
 * 👉 문서: CI(지속적 통합) 파이프라인 구축 설계 (ADR-002)
 
 ---
