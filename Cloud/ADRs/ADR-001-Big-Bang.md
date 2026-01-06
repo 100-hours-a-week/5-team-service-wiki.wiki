@@ -34,27 +34,25 @@
 - 목표:
     - **Time to Market 최적화**
     - 기능 검증에 리소스 집중
-<img width="875" height="569" alt="스크린샷 2026-01-06 오전 8 51 11" src="https://github.com/user-attachments/assets/16b4d8a8-efea-496c-b62b-44d8c1f180cc" />
+<img width="1007" height="435" alt="스크린샷 2026-01-06 오후 1 06 20" src="https://github.com/user-attachments/assets/942c6de0-3b63-4cf7-aebd-49228a4f0348" />
 
 
 ### **네트워크 구조**
 
 - **VPC** 
-    - 독립된 가상 네트워크를 구축하고 Public/Private Subnet을 분리하여 데이터베이스 등 핵심 자원을 외부망으로부터 격리합니다.
+    - AWS 상에서 독립된 가상 네트워크(VPC)를 구성하여 모든 리소스를 하나의 네트워크 경계 내에서 관리합니다.
+    - 초기 단계에서는 단일 Public Subnet 구조를 채택하여 네트워크 구성 및 운영 복잡도를 최소화하였습니다.
 - **IGW**
     - VPC 내부 자원이 인터넷과 통신할 수 있는 공식 관문 역할을 수행합니다.
-- **NAT Instance**: 
-    - Private 서브넷의 자원들이 보안을 유지하며 외부 패치나 API(Gemini 등)를 호출할 수 있도록 아웃바운드 통로를 제공합니다. Bastion Host(SSH) 기능을 겸하여 운영 효율을 극대화합니다.
 - **Route 53 & EIP**: 
     - 사용자가 입력한 도메인을 EC2의 탄력적 IP(EIP)와 매핑하여 안정적인 서비스 접속 경로(A 레코드)를 제공합니다.
-- **NGINX**
-  - 리버스 프록시로서 80(HTTP)/443(HTTPS) 요청을 수신하여 적절한 서비스 포트로 전달합니다.
-    - `/` (Root) 요청 → Next.js (Port 3000)
-    - `/api` 요청 → Spring Boot (Port 8080)
 - **SSL**
   - NGINX에 무료 인증서(Let's Encrypt)를 설치하여 보안 통신(HTTPS) 및 SSL 종단 역할을 수행합니다.
 - **Main Server**
-  - 서비스 전반을 운영하는 단일 EC2 인스턴스입니다. 다음 구성 요소를 통합 배포하여 운영 효율성을 확보합니다.
+  - 퍼블릭 서브넷에 위치한 단일 EC2 인스턴스에서 서비스의 핵심 구성 요소를 통합 운영합니다.
+    - **NGINX**: 리버스 프록시로서 80(HTTP)/443(HTTPS) 요청을 수신하여 적절한 서비스 포트로 전달합니다.
+      - `/` (Root) 요청 → Next.js (Port 3000)
+      - `/api` 요청 → Spring Boot (Port 8080)
     - **웹 서버 (Next.js)**: React 기반의 프론트엔드
     - **메인 서버 (Spring Boot)**: Java 기반의 백엔드 API 서비스
 - **Database (RDS)**
