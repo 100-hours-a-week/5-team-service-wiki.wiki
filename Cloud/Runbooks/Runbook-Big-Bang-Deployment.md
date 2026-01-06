@@ -9,6 +9,8 @@
 
 ## **Runbook: Big Bang Deployment (단일 인스턴스)**
 
+<img width="933" height="519" alt="스크린샷 2026-01-06 오후 2 43 26" src="https://github.com/user-attachments/assets/80f8303b-9344-40e1-b3e5-8e0c3913e66a" />
+
 ### **대상 환경**
 
 - **단일 EC2 인스턴스**에 모든 컴포넌트 배포
