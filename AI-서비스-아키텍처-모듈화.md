@@ -21,7 +21,7 @@
 ### 2. API 요약
 
 | 구분 | Endpoint | 기능 |
-| --- | --- | --- | --- |
+| --- | --- | --- |
 | Sync/Batch | `POST /api/internal/recommendations` | 추천 결과 적재 |
 | 실시간 AI | `POST /api/v1/quiz/generate` |  퀴즈 생성 |
 | 실시간 AI | `POST /api/v1/meeting-sessions/{id}/discussion-topics/generate` | 토론 주제 추천 |
