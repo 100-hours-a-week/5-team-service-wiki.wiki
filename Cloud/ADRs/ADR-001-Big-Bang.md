@@ -89,7 +89,8 @@
 - **Time to Market 최적화**: 배포 복잡도보다 기능 출시 속도 우선
 - **기능 검증에 리소스 집중**
 
-<img width="1029" height="552" alt="스크린샷 2026-01-07 오전 12 49 20" src="https://github.com/user-attachments/assets/29c2a260-bb96-47f3-964f-d2ac5ebed396" />
+<img width="1132" height="654" alt="2026-01-07_7 15 21" src="https://github.com/user-attachments/assets/bb1e6993-b0f1-463f-a132-b9187445dea4" />
+
 
 ### 1.8 인프라 의사결정 과정
 
