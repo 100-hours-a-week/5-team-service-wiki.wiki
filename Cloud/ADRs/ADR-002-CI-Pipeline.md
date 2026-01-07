@@ -30,11 +30,15 @@
 
 #### 개발 환경 및 팀 구성
 - **팀 구성**: 백엔드 2 / 프론트 1 / AI 1 / Cloud 2
-- **레포지토리 구조**: [GitHub/GitLab 등 명시]
-- **브랜치 전략**: [현재 사용 중인 브랜치 전략 명시 - 예: Git Flow, GitHub Flow]
+- **레포지토리 구조**: GitHub (ADR-001에서 명시된 대로 GitHub 사용 중)
+- **브랜치 전략**: GitHub Flow
+  - `main`: 프로덕션 배포 브랜치
+  - `feature/*`: 기능 개발 브랜치
+  - PR을 통한 main 브랜치 병합
+- **현재 배포 빈도**: 주 1~2회 (ADR-001 참조)
 - **기술 스택**:
-  - Backend: Spring Boot (Java)
-  - Frontend: Next.js (React)
+  - Backend: Spring Boot (Java 17), Gradle
+  - Frontend: Next.js (React), npm
   - Database: MySQL
   - Infrastructure: AWS EC2, NGINX
 
@@ -61,7 +65,7 @@
 
 ### **3. Decision (우리가 선택한 방향)**
 
-**"GitHub Action 기반 자동화된 지속적 통합 파이프라인 구축"**
+**"GitHub Actions 기반 자동화된 지속적 통합 파이프라인 구축"**
 
 #### CI 도구 선택
 - **선택**: GitHub Action
@@ -120,13 +124,48 @@
 
 
 #### CI 파이프라인 트리거 조건
-- **main 브랜치** push 시: 전체 빌드 + 테스트 + 정적 분석 실행
-- **Pull Request** 생성/업데이트 시: 동일한 검증 프로세스 실행 (병합 전 품질 검증)
-- **develop 브랜치** push 시: [필요 시 정의]
+- **main 브랜치** push 시: 전체 빌드 + 테스트 + 정적 분석 + 산출물 저장
+- **Pull Request** 생성/업데이트 시: 동일한 검증 프로세스 (병합 전 품질 게이트)
+- **feature/* 브랜치** push 시: 빌드 + 테스트만 수행 (경량 검증)
 
 ---
 
 ### **4. CI Pipeline Design (파이프라인 설계)**
+
+#### 파이프라인 플로우 다이어그램
+
+```mermaid
+graph TB
+    A[Developer Push/PR] --> B{Trigger Condition}
+    B -->|main branch| C[Full Pipeline]
+    B -->|PR to main| C
+    B -->|feature branch| D[Light Pipeline]
+
+    C --> E[Code Checkout]
+    E --> F[Setup Environment]
+    F --> G1[Backend Build]
+    F --> G2[Frontend Build]
+
+    G1 --> H1[Backend Test]
+    G2 --> H2[Frontend Test]
+
+    H1 --> I1[Backend Static Analysis]
+    H2 --> I2[Frontend Lint/Format]
+
+    I1 --> J1[Upload Backend JAR]
+    I2 --> J2[Upload Frontend Build]
+
+    J1 --> K{All Success?}
+    J2 --> K
+
+    K -->|Yes| L[Success Notification]
+    K -->|No| M[Failure Notification]
+
+    style A fill:#e1f5ff
+    style K fill:#fff4e6
+    style L fill:#d4edda
+    style M fill:#f8d7da
+```
 
 #### 파이프라인 단계 (Stages)
 
@@ -135,15 +174,15 @@
    ↓
 2. Dependency Installation (의존성 설치)
    ↓
-3. Build (빌드)
+3. Build (빌드) - Backend & Frontend 병렬 실행
    ↓
-4. Test (테스트)
+4. Test (테스트) - 단위 테스트 + 커버리지
    ↓
-5. Static Analysis (정적 분석)
+5. Static Analysis (정적 분석) - Lint, Checkstyle
    ↓
-6. Artifact Storage (산출물 저장)
+6. Artifact Storage (산출물 저장) - JAR, .next/
    ↓
-7. Notification (알림)
+7. Notification (알림) - 디스코드
 ```
 
 #### 각 단계별 세부 사항
@@ -153,42 +192,56 @@
 - 서브모듈이 있을 경우 함께 체크아웃
 
 **Stage 2: Dependency Installation**
-- Backend: Maven/Gradle 의존성 설치
-- Frontend: npm/yarn install
-- 캐싱 전략: 의존성 캐싱으로 빌드 시간 단축
+- Backend: Gradle 의존성 설치 (`./gradlew build --no-daemon`)
+- Frontend: npm 의존성 설치 (`npm ci`)
+- 캐싱 전략:
+  - Gradle 캐시: `~/.gradle/caches`, `~/.gradle/wrapper`
+  - npm 캐시: `~/.npm`
+  - 예상 빌드 시간 단축: 30~40%
 
 **Stage 3: Build**
 - **Backend**: Spring Boot 애플리케이션 빌드
-  - `./gradlew build` 또는 `mvn package`
+  - 명령어: `./gradlew build --no-daemon -x test`
   - 빌드 성공 조건: 컴파일 에러 없음
+  - 산출물: `build/libs/*.jar`
 - **Frontend**: Next.js 애플리케이션 빌드
-  - `npm run build`
-  - 빌드 성공 조건: 타입 에러, 린트 에러 없음
+  - 명령어: `npm run build`
+  - 빌드 성공 조건: TypeScript 타입 에러 없음
+  - 산출물: `.next/` 디렉토리
 
 **Stage 4: Test**
 - **단위 테스트 (Unit Test)**:
-  - Backend: JUnit 테스트 실행
-  - Frontend: Jest 테스트 실행
-- **통합 테스트 (Integration Test)**: [필요 시 정의]
-- **테스트 커버리지 목표**: [예: 60% 이상]
+  - Backend: `./gradlew test` (JUnit 5)
+  - Frontend: `npm test` (Jest)
+- **통합 테스트 (Integration Test)**: Phase 2에서 추가 예정
+- **테스트 커버리지 목표**:
+  - MVP 단계: 40% 이상 (점진적 증가)
+  - 장기 목표: 60% 이상
 - **실패 조건**: 하나라도 테스트 실패 시 파이프라인 중단
+- **테스트 결과 리포트**: GitHub Actions Summary에 표시
 
 **Stage 5: Static Analysis (정적 분석)**
 - **코드 스타일 검사**:
-  - Backend: Checkstyle 또는 SpotBugs
-  - Frontend: ESLint, Prettier
-- **코드 품질 분석**: [선택사항 - SonarQube 등]
-- **보안 취약점 스캔**: [선택사항 - Snyk, OWASP Dependency Check]
+  - Backend: Checkstyle (Google Java Style Guide 기반)
+  - Frontend: ESLint + Prettier
+- **코드 품질 분석**: Phase 3에서 추가 예정 (SonarQube 검토 중)
+- **보안 취약점 스캔**: Phase 3에서 추가 예정 (Snyk 또는 OWASP Dependency Check)
 
 **Stage 6: Artifact Storage**
-- 빌드 산출물(JAR, 빌드된 프론트엔드 파일) 저장
-- 저장 위치: [GitHub Artifacts / S3 / Artifactory 등]
-- 보관 기간: [예: 30일]
+- 빌드 산출물 저장
+  - Backend JAR: GitHub Actions Artifacts
+  - Frontend 빌드: GitHub Actions Artifacts
+- 보관 기간: 30일 (GitHub Actions 기본값)
+- 용도: CD 파이프라인 구축 시 활용 (ADR-003)
 
 **Stage 7: Notification**
 - 빌드 성공/실패 알림
-- 알림 채널: [디스코드 / 슬랙 / 이메일]
-- 실패 시 로그 링크 포함
+- 알림 채널: 디스코드 (팀 개발 채널)
+- 알림 내용:
+  - 빌드 상태 (Success/Failure)
+  - 커밋 정보 (작성자, 메시지)
+  - 실패 시 로그 링크
+  - 소요 시간
 
 ---
 
@@ -207,8 +260,9 @@
 - 테스트 커버리지 측정으로 품질 지표 가시화
 
 #### ④ 빠른 피드백 루프 (Fast Feedback Loop)
-- 코드 푸시 후 [X]분 이내 빌드 결과 확인
+- 코드 푸시 후 8~10분 이내 빌드 결과 확인
 - 문제 발견 → 수정 사이클 단축
+- PR 단계에서 즉각적인 피드백으로 배포 전 품질 확보
 
 #### ⑤ 점진적 도입 전략 (Incremental Adoption)
 - CI 도입이 CD(지속적 배포)로의 자연스러운 전환 기반 마련
@@ -218,10 +272,19 @@
 
 ### **6. Trade-offs (우리가 인지한 한계)**
 
-- **초기 설정 비용**: CI 파이프라인 구축에 [X]일 소요 예상
-- **빌드 시간 증가**: 자동화된 테스트로 인한 피드백 시간 증가 (예상: [X]분)
-- **학습 곡선**: 팀원들의 CI 도구 학습 필요
-- **무료 티어 제약**: 빌드 시간 제한 (월 [X]분) 초과 시 비용 발생 가능
+- **초기 설정 비용**: CI 파이프라인 구축에 3~5일 소요 예상
+  - Phase 1 완료까지 약 3일 (기본 빌드 + 테스트)
+  - 전체 파이프라인 완성까지 4주 계획
+- **빌드 시간 추가**: 자동화된 검증으로 피드백 시간 증가
+  - 예상: 8~10분/회 (캐싱 적용 시)
+  - 수동 검증 대비 시간 추가되나, 병렬 작업 가능으로 실질적 생산성 향상
+- **학습 곡선**: 팀원들의 GitHub Actions YAML 문법 학습 필요
+  - 예상 학습 시간: 2~3시간 (문서화 및 예제 제공)
+- **무료 티어 제약**:
+  - Private 레포지토리: 월 2,000분
+  - 현재 예상 사용량: 월 80~160분 (주 1~2회 배포 × 8~10분)
+  - 배포 빈도 증가 시 (주 5회 이상) 유료 전환 필요 ($0.008/분)
+  - 월 2,000분 초과 시 추가 비용: 약 $10~20/월 예상
 
 > ⚠️ 본 결정은
 >
@@ -260,12 +323,13 @@
 
 CI 도입 효과를 측정하기 위한 지표:
 
-| 지표 | 현재 (CI 도입 전) | 목표 (CI 도입 후) |
-| --- | --- | --- |
-| 배포 실패율 | [X]% | < 5% |
-| 버그 발견 시점 | 배포 후 | PR 단계 |
-| 수동 테스트 시간 | [X]분/배포 | 0분 (자동화) |
-| 코드 리뷰 소요 시간 | [X]시간 | [X]시간 (자동 검증으로 단축) |
+| 지표 | 현재 (CI 도입 전) | 목표 (CI 도입 후) | 측정 방법 |
+| --- | --- | --- | --- |
+| 배포 실패율 | 미측정 (추정 20~30%) | < 5% | GitHub 배포 로그 분석 |
+| 버그 발견 시점 | 배포 후 (사용자 리포트) | PR 단계 | 테스트 실패 시점 추적 |
+| 수동 빌드 검증 시간 | 15~20분/배포 | 0분 (자동화) | 개발자 작업 시간 측정 |
+| 코드 리뷰 소요 시간 | 평균 2시간 | 평균 1시간 | PR 생성~병합 시간 |
+| 빌드 성공률 | - | > 95% | GitHub Actions 통계 |
 
 ---
 
@@ -291,9 +355,10 @@ CI 도입 효과를 측정하기 위한 지표:
 아래 중 하나라도 충족 시 본 ADR 재검토:
 
 **정량적 기준**:
-- CI 빌드 시간이 [X]분을 초과하여 개발 흐름 방해
-- 무료 티어 빌드 시간 소진으로 인한 비용 발생 ([월 $X] 이상)
-- 테스트 실패율이 [X]% 이상 지속 (테스트 신뢰성 문제)
+- CI 빌드 시간이 15분을 초과하여 개발 흐름 방해
+- 무료 티어 빌드 시간 소진으로 인한 비용 발생 (월 $20 이상)
+- 테스트 실패율이 50% 이상 지속 (테스트 신뢰성 문제)
+- 주 배포 빈도가 5회 이상으로 증가
 
 **정성적 기준**:
 - CD(지속적 배포) 도입 논의 시작
@@ -312,27 +377,196 @@ CI 도입 효과를 측정하기 위한 지표:
 ### **13. Configuration Specifications (설정 명세)**
 
 #### CI 설정 파일 위치
-- **파일명**: [예: `.github/workflows/ci.yml` 또는 `.gitlab-ci.yml`]
-- **레포지토리 경로**: [경로 명시]
+- **파일명**: `.github/workflows/ci.yml`
+- **레포지토리 경로**: `<repository-root>/.github/workflows/ci.yml`
 
-#### 핵심 설정 예시
+#### 핵심 설정: Backend CI
 
 ```yaml
-# [선택한 CI 도구에 맞는 설정 파일 예시]
-# 주요 구성 요소:
-# - 트리거 조건 (on: push, pull_request)
-# - 빌드 환경 (runner, docker image)
-# - 각 stage별 스크립트
-# - 캐싱 전략
-# - 산출물 저장 설정
-# - 알림 설정
+name: Backend CI
 
-# [실제 구현 시 상세 작성]
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-ci.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'backend/**'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      # Stage 1: Code Checkout
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Stage 2: Setup Java & Gradle Cache
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'gradle'
+
+      # Stage 3: Build
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./backend/gradlew
+
+      - name: Build with Gradle
+        run: |
+          cd backend
+          ./gradlew build --no-daemon -x test
+
+      # Stage 4: Test
+      - name: Run tests
+        run: |
+          cd backend
+          ./gradlew test --no-daemon
+
+      - name: Publish test results
+        uses: EnricoMi/publish-unit-test-result-action@v2
+        if: always()
+        with:
+          files: backend/build/test-results/**/*.xml
+
+      # Stage 5: Static Analysis (선택사항)
+      - name: Run Checkstyle
+        run: |
+          cd backend
+          ./gradlew checkstyleMain checkstyleTest
+        continue-on-error: true
+
+      # Stage 6: Upload Artifacts
+      - name: Upload JAR artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-jar
+          path: backend/build/libs/*.jar
+          retention-days: 30
+
+      # Stage 7: Notification (Discord)
+      - name: Notify Discord on failure
+        if: failure()
+        uses: sarisia/actions-status-discord@v1
+        with:
+          webhook: ${{ secrets.DISCORD_WEBHOOK }}
+          status: ${{ job.status }}
+          title: "Backend CI Failed"
+          description: "Build or tests failed. Check logs for details."
+```
+
+#### 핵심 설정: Frontend CI
+
+```yaml
+name: Frontend CI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-ci.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'frontend/**'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      # Stage 1: Code Checkout
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Stage 2: Setup Node & npm Cache
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      # Stage 2: Install Dependencies
+      - name: Install dependencies
+        run: |
+          cd frontend
+          npm ci
+
+      # Stage 3: Build
+      - name: Build Next.js app
+        run: |
+          cd frontend
+          npm run build
+        env:
+          NODE_ENV: production
+
+      # Stage 4: Test
+      - name: Run tests
+        run: |
+          cd frontend
+          npm test -- --coverage
+
+      - name: Upload coverage reports
+        uses: codecov/codecov-action@v3
+        with:
+          files: frontend/coverage/lcov.info
+          flags: frontend
+
+      # Stage 5: Lint & Format Check
+      - name: Run ESLint
+        run: |
+          cd frontend
+          npm run lint
+
+      - name: Check Prettier formatting
+        run: |
+          cd frontend
+          npm run format:check
+
+      # Stage 6: Upload Artifacts
+      - name: Upload build artifacts
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-build
+          path: frontend/.next/
+          retention-days: 30
+
+      # Stage 7: Notification
+      - name: Notify Discord on failure
+        if: failure()
+        uses: sarisia/actions-status-discord@v1
+        with:
+          webhook: ${{ secrets.DISCORD_WEBHOOK }}
+          status: ${{ job.status }}
+          title: "Frontend CI Failed"
 ```
 
 #### 환경 변수 및 시크릿 관리
-- **필요한 시크릿**: [예: DB 연결 정보, API 키 등]
-- **관리 방법**: CI 도구의 Secret Management 활용
+
+**GitHub Secrets 설정 필요 항목**:
+- `DISCORD_WEBHOOK`: 디스코드 웹�훅 URL (알림용)
+- `CODECOV_TOKEN`: (선택) Codecov 토큰 (커버리지 리포트용)
+
+**설정 방법**:
+1. GitHub Repository → Settings → Secrets and variables → Actions
+2. "New repository secret" 클릭
+3. Name과 Value 입력 후 저장
+
+**환경 변수 (공개 가능)**:
+```yaml
+env:
+  NODE_ENV: production
+  JAVA_VERSION: '17'
+```
 
 ---
 
