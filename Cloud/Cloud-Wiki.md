@@ -18,13 +18,9 @@
 * 모든 인프라/배포 전략은 현재 단계의 서비스 규모와 팀 역량에 적합해야 한다
 
 ---
-2. Deployment Evolution & Decision History
+## 2. Deployment Evolution & Decision History
 
-독토리 서비스의 배포 전략은 한 번에 완성되는 구조가 아니라,
-서비스 규모 · 팀 상황 · 운영 이슈에 따라 단계적으로 진화한다.
-
-아래 각 Phase는 “기능 추가”가 아니라
-운영 문제를 해결하기 위한 의사결정의 결과다.
+아래 각 Phase는 운영 문제를 해결하기 위한 의사결정의 결과
 
 ---
 
