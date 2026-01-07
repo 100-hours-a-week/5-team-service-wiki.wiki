@@ -23,10 +23,10 @@
 | 구분 | Endpoint | 기능 |
 | --- | --- | --- |
 | Sync/Batch | `POST /api/internal/recommendations` | 추천 결과 적재 |
-| 실시간 AI | `POST /api/v1/quiz/generate` |  퀴즈 생성 |
-| 실시간 AI | `POST /api/v1/meeting-sessions/{id}/discussion-topics/generate` | 토론 주제 추천 |
-| 실시간 AI | `POST /api/v1/rooms/{room_id}/discussion-summary` |  채팅 요약 |
-| 검증/운영 | `POST /api/v1/book-reports/{id}/validate` | 독후감 검증 |
+| 실시간 AI | `POST /api/quiz/generate` |  퀴즈 생성 |
+| 실시간 AI | `POST /api/meeting-sessions/{id}/discussion-topics/generate` | 토론 주제 추천 |
+| 실시간 AI | `POST /api/rooms/{room_id}/discussion-summary` |  채팅 요약 |
+| 검증/운영 | `POST /api/book-reports/{id}/validate` | 독후감 검증 |
 
 ### 3. 추천 결과 적재 (Push Strategy)
 
