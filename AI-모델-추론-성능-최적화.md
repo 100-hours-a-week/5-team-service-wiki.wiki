@@ -60,4 +60,4 @@
 
 목적: 사용자 요청 시점에 “추론” 제거 → DB 조회로 응답
 
-측정 목표: 추천 API latency(p95) 감소, throughput 증가
+측정 목표: 배치로 측정했을 때 발생 가능한 병목, API latency 감소, throughput 증가
