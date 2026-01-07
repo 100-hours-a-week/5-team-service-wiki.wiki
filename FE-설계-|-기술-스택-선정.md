@@ -1,5 +1,24 @@
 [노션 링크](https://www.notion.so/2da65db607aa80238458daac45de571a?source=copy_link)
 
+### 최종 기술 스택 선정 요약
+
+항목 | 선택
+-- | --
+프레임워크 | Next.js
+언어 | Typescript
+전역 상태 관리 | Zustand
+서버 상태 관리 | Tanstack Query
+폼 상태 관리 | React Hook Form
+유효성 검사 | Zod
+스타일링 | Tailwind CSS
+패키지 관리 | pnpm
+빌드 도구 | Turbopack
+
+<br />
+
+
+
+
 # 1. 프레임워크
 ## 1.1 SSR 방식의 필요성
 
