@@ -13,12 +13,7 @@
 
 ## 3. 모듈 간 인터페이스 설계
 
-### 1. 데이터 수집 (Pull Strategy)
-
-- 통신 방식: Direct DB Query (FastAPI → Spring MySQL).
-- 내용: 매주 월요일, FastAPI가 읽기 전용 계정으로 접속하여 유저 선호도 및 행동 로그 전량 추출.
-
-### 2. API 요약
+### 1. API 요약
 
 | 구분 | Endpoint | 기능 |
 | --- | --- | --- |
@@ -27,6 +22,11 @@
 | 실시간 AI | `POST /api/meeting-sessions/{id}/discussion-topics/generate` | 토론 주제 추천 |
 | 실시간 AI | `POST /api/rooms/{room_id}/discussion-summary` |  채팅 요약 |
 | 검증/운영 | `POST /api/book-reports/{id}/validate` | 독후감 검증 |
+
+### 2. 데이터 수집 (Pull Strategy)
+
+- 통신 방식: Direct DB Query (FastAPI → Spring MySQL).
+- 내용: 매주 월요일, FastAPI가 읽기 전용 계정으로 접속하여 유저 선호도 및 행동 로그 전량 추출.
 
 ### 3. 추천 결과 적재 (Push Strategy)
 
