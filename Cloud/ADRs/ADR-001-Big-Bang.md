@@ -14,10 +14,10 @@
 
 ## **ADR-001: Big Bang 방식 수작업 배포 전략**
 
-### **Status**
+### **Status and Link**
 
 - **✅ Accepted** (채택됨)
-- Review Trigger: 아래 조건 충족 시 재검토
+- [배포 프로세스 가이드](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Runbook-Big-Bang-Deployment)
 
 ---
 
