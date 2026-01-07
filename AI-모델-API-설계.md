@@ -32,26 +32,16 @@
 
 ```json
 {
-  "week_start_date": "2026-01-05",
-  "results": [
-    {
-      "user_id": 505,
-      "recommendations": [
-        { "rank": 1, "meeting_id": 101 },
-        { "rank": 2, "meeting_id": 204 },
-        { "rank": 3, "meeting_id": 55 },
-        { "rank": 4, "meeting_id": 12 }
-      ]
-    },
-    {
-      "user_id": 506,
-      "recommendations": [
-        { "rank": 1, "meeting_id": 88 },
-        { "rank": 2, "meeting_id": 12 },
-        { "rank": 3, "meeting_id": 311 },
-        { "rank": 4, "meeting_id": 407 }
-      ]
-    }
+  "rows": [
+    { "user_id": 505, "meeting_id": 101, "week_start_date": "2026-01-05", "rank": 1 },
+    { "user_id": 505, "meeting_id": 204, "week_start_date": "2026-01-05", "rank": 2 },
+    { "user_id": 505, "meeting_id": 55,  "week_start_date": "2026-01-05", "rank": 3 },
+    { "user_id": 505, "meeting_id": 12,  "week_start_date": "2026-01-05", "rank": 4 },
+
+    { "user_id": 506, "meeting_id": 88,  "week_start_date": "2026-01-05", "rank": 1 },
+    { "user_id": 506, "meeting_id": 12,  "week_start_date": "2026-01-05", "rank": 2 },
+    { "user_id": 506, "meeting_id": 311, "week_start_date": "2026-01-05", "rank": 3 },
+    { "user_id": 506, "meeting_id": 407, "week_start_date": "2026-01-05", "rank": 4 }
   ]
 }
 ```
@@ -110,10 +100,26 @@ Response Body Example (JSON)
       "correct_choice_number": 1
     },
     "quiz_choices": [
-      { "choice_number": 1, "choice_text": "빅 브라더" },
-      { "choice_number": 2, "choice_text": "오브라이언" },
-      { "choice_number": 3, "choice_text": "골드스타인" },
-      { "choice_number": 4, "choice_text": "윈스턴 스미스" }
+      {
+        "room_id": 10,
+        "choice_number": 1,
+        "choice_text": "빅 브라더"
+      },
+      {
+        "room_id": 10,
+        "choice_number": 2,
+        "choice_text": "오브라이언"
+      },
+      {
+        "room_id": 10,
+        "choice_number": 3,
+        "choice_text": "골드스타인"
+      },
+      {
+        "room_id": 10,
+        "choice_number": 4,
+        "choice_text": "윈스턴 스미스"
+      }
     ]
   }
 }
@@ -143,9 +149,6 @@ Response Body Example (JSON)
 | Endpoint | `POST /api/meeting-sessions/{meeting_session_id}/discussion-topics/generate` |
 | 목적 | 회차별 토론 주제 3개 생성 및 저장 후 반환 |
 | 생성 개수 | 회차당 3개 고정 (`topic_no`: 1~3) |
-| 저장 테이블 | `meeting_session_discussion_topic` |
-| 제약 사항 | `UNIQUE(meeting_session_id, topic_no)` (동일 회차 내 topic_no 중복 방지) |
-| 조회 규칙 | `deleted_at IS NULL`만 노출(소프트 삭제) |
 
 ---
 
@@ -156,8 +159,7 @@ Response Body Example (JSON)
 | 1 | Validation | meeting_session 존재 여부 및 요청 payload 검증 | `meeting_session_id`, `reports[]` | 유효성 결과 |
 | 2 | Prompt Build | 독후감 내용을 토대로 주제 생성 프롬프트 구성 | `reports[].content` | prompt |
 | 3 | Topic Generation | LLM으로 토론 주제 3개 생성 | prompt | topics(3) |
-| 4 | Persist | `topic_no=1..3`, `source='AI'`로 DB 저장(업서트/삽입) | topics | saved rows |
-| 5 | Return | 저장된 주제 3개를 응답 | saved rows | response JSON |
+| 4 | Return | 저장된 주제 3개를 응답 | saved rows | response JSON |
 
 ---
 
@@ -255,8 +257,10 @@ Response Body Example (JSON)
 ### Request Body Example (JSON)
 ```json
 {
+  "user_id": 505,
+  "meeting_session_id": 10,
   "book_title": "데미안",
-  "strict": false
+  "content": "헤르만 헤세의 '데미안'은 ..."
 }
 ```
 
@@ -324,21 +328,20 @@ Response Body Example (JSON)
   "topic": "AI가 토론을 중재하는 기능의 장단점",
   "messages": [
     {
-      "message_id": "m1",
-      "user_id": 101,
-      "role": "USER",
-      "content": "AI가 끼어들면 흐름이 끊길 수도 있지 않을까?",
+      "id": 1001,
+      "sender_id": 101,
+      "text_message": "AI가 끼어들면 흐름이 끊길 수도 있지 않을까?",
       "created_at": "2026-01-06T20:10:01+09:00"
     },
     {
-      "message_id": "m2",
-      "user_id": 102,
-      "role": "USER",
-      "content": "오히려 대화가 멈췄을 때 주제를 던져주면 도움이 될 것 같아.",
+      "id": 1002,
+      "sender_id": 102,
+      "text_message": "오히려 대화가 멈췄을 때 주제를 던져주면 도움이 될 것 같아.",
       "created_at": "2026-01-06T20:10:20+09:00"
     }
   ]
 }
+
 ```
 
 Response Body Example (JSON)
@@ -369,10 +372,6 @@ Response Body Example (JSON)
       "요약이 틀렸을 때 사용자가 수정/피드백할 수 있는 장치는 무엇이 적절한가?",
       "토론방 성격(가벼운 잡담/심화 토론)에 따라 개입 강도를 다르게 할 것인가?"
     ]
-  },
-  "meta": {
-    "truncated": false,
-    "cache_hit": false
   }
 }
 ```
