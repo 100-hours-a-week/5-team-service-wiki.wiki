@@ -36,26 +36,16 @@
 
 ```json
 {
-  "week_start_date": "2026-01-05",
-  "results": [
-    {
-      "user_id": 505,
-      "recommendations": [
-        { "rank": 1, "meeting_id": 101 },
-        { "rank": 2, "meeting_id": 204 },
-        { "rank": 3, "meeting_id": 55 },
-        { "rank": 4, "meeting_id": 12 }
-      ]
-    },
-    {
-      "user_id": 506,
-      "recommendations": [
-        { "rank": 1, "meeting_id": 88 },
-        { "rank": 2, "meeting_id": 12 },
-        { "rank": 3, "meeting_id": 311 },
-        { "rank": 4, "meeting_id": 407 }
-      ]
-    }
+  "rows": [
+    { "user_id": 505, "meeting_id": 101, "week_start_date": "2026-01-05", "rank": 1 },
+    { "user_id": 505, "meeting_id": 204, "week_start_date": "2026-01-05", "rank": 2 },
+    { "user_id": 505, "meeting_id": 55,  "week_start_date": "2026-01-05", "rank": 3 },
+    { "user_id": 505, "meeting_id": 12,  "week_start_date": "2026-01-05", "rank": 4 },
+
+    { "user_id": 506, "meeting_id": 88,  "week_start_date": "2026-01-05", "rank": 1 },
+    { "user_id": 506, "meeting_id": 12,  "week_start_date": "2026-01-05", "rank": 2 },
+    { "user_id": 506, "meeting_id": 311, "week_start_date": "2026-01-05", "rank": 3 },
+    { "user_id": 506, "meeting_id": 407, "week_start_date": "2026-01-05", "rank": 4 }
   ]
 }
 ```
