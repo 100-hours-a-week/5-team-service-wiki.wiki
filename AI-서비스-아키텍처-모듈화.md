@@ -6,8 +6,8 @@
 
 | 모듈 | 주요 책임 | 분리 사유 (설계 관점) |
 | --- | --- | --- |
-| Spring 서비스 | 유저 활동 로그 기록, 모임 정보 관리, DB 저장된 추천 리스트 UI 서빙. | 안정성: 무거운 AI 연산과 사용자 요청 처리를 분리하여, 모델 업데이트 중에도 서비스 중단 방지. |
-| FastAPI 추천 엔진 | 주간 단위 배치 데이터 수집, SBERT 임베딩 및 유사도 검색, LightGBM(임시)으로 재정렬. | 자원 효율성: 고성능 연산이 필요한 AI 모델을 독립시켜, 연산 시에만 리소스를 집중 할당 가능. |
+| Spring 서비스 | 유저 활동 로그 기록, 모임/회차/채팅/독후감 등 핵심 도메인 관리, DB에 저장된 추천/AI 결과를 조회하여 UI 서빙 | 안정성: 무거운 AI 연산(모델 추론/배치/요약 등)과 사용자 요청 처리를 분리하여, 모델 장애/업데이트 중에도 핵심 서비스가 중단되지 않도록 보호 |
+| FastAPI AI 엔진 | (배치) 주간 단위 추천 파이프라인: 데이터 수집, SBERT 임베딩·유사도 검색(FAISS), LightGBM(임시) 재정렬, 추천 결과 Push 적재. (실시간) 로컬 LLM/open api 기반 기능: 퀴즈 생성, 토론 주제 추천, 채팅 요약, 독후감 검증 API 제공 | 자원 효율성/격리: AI 기능은 연산량·비용 변동이 크고 모델 교체가 잦아, Python 서비스로 분리해 필요 시에만 리소스를 확장(RunPod 등)하고 Spring의 응답 지연/스레드 점유로 전이되는 문제를 방지 |
 
 ---
 
@@ -18,10 +18,6 @@
 | 구분 | Endpoint | 기능 |
 | --- | --- | --- |
 | Sync/Batch | `POST /api/internal/recommendations` | 추천 결과 적재 |
-| 실시간 AI | `POST /api/quiz/generate` |  퀴즈 생성 |
-| 실시간 AI | `POST /api/meeting-sessions/{id}/discussion-topics/generate` | 토론 주제 추천 |
-| 실시간 AI | `POST /api/rooms/{room_id}/discussion-summary` |  채팅 요약 |
-| 검증/운영 | `POST /api/book-reports/{id}/validate` | 독후감 검증 |
 
 ### 2. 데이터 수집 (Pull Strategy)
 
@@ -49,15 +45,13 @@
   ]
 }
 ```
-4. 모듈화로 기대되는 효과와 장점
+## 4. 모듈화로 기대되는 효과와 장점
 
-독립적 확장성: 연산량이 많은 LightGBM(임시) 학습 시에만 RunPod(GPU)을 연동하여 인프라 비용 최적화.
+- 독립적 확장성: 연산량이 많은 LightGBM(임시) 학습 시에만 RunPod(GPU)을 연동하여 인프라 비용 최적화.
 
-배포 유연성: 추천 알고리즘 수정(예: SBERT에서 다른 임베딩 모델로 교체) 시에도 메인 서비스(Spring)의 재배포 없이 FastAPI 모듈만 업데이트 가능.
+- 기술 최적화: Java(Spring)가 약한 머신러닝 생태계를 Python(FastAPI) 모듈로 분리하여 각 도메인에 최적화된 언어 및 라이브러리(FAISS, LightGBM(임시)) 활용.
 
-기술 최적화: Java(Spring)가 약한 머신러닝 생태계를 Python(FastAPI) 모듈로 분리하여 각 도메인에 최적화된 언어 및 라이브러리(FAISS, LightGBM) 활용.
-
-5. 서비스 시나리오 부합 근거 (구체 사례)
+## 5. 서비스 시나리오 부합 근거 (구체 사례)
 
 사례: 실시간성 보장
 
