@@ -145,6 +145,17 @@ Railway, Vercel 등 SaaS 기반 플랫폼은 다음과 같은 이유로 후보�
 
 **클라우드 선택 비교 및 판단**
 
+- vCPU 2개, 4 GB Ram 기준 가격 산정표
+
+| 클라우드 | 가격 |  비고 |
+|---------|----------------|------|
+| **AWS** | $52.85 |   |
+| **GCP** | $60.93 |   |
+| **Azure** | $49.16 |   |
+| **Oracle Cloud** | $28,27 |  storage 200GB 무료 |
+| **Naver Cloud (NCP)** | $52.84 |   |
+| **NHN Cloud** | $50.24 |   |
+
 **Oracle Cloud (OCI)**
 
 OCI(Oracle Cloud)는 AWS와 유사한 VPC 개념을 제공하고 있으나,
