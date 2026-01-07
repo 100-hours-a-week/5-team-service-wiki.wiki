@@ -122,7 +122,7 @@ Next.js는 이미 많은 서비스에서 SSR/하이브리드 구성을 위한 �
 
 ### 1.3.2 Next.js 버전 선택  `v16`
 
-[[Next.js의 버전은 16](https://nextjs.org/blog/next-16)](https://nextjs.org/blog/next-16)을 선택하였고 근거는 다음과 같다.
+Next.js의 버전은 16을 선택하였고 근거는 다음과 같다.
 
 - Turbopack 안정화를 통한 개발 생산성 향상
     
