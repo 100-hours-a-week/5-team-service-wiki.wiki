@@ -68,7 +68,7 @@
 **"GitHub Actions 기반 자동화된 지속적 통합 파이프라인 구축"**
 
 #### CI 도구 선택
-- **선택**: GitHub Action
+**GitHub Action**
 
 ## CI 도구 선정 기준
 
@@ -90,18 +90,21 @@
 
 ## CI 도구 서비스의 주요 특징
 
+
 구분 | GitHub Actions | Jenkins | GitLab CI/CD
 -- | -- | -- | --
-철학 | 이벤트 기반 자동화 엔진 | 확장 중심의 오픈소스 CI | 올인원 DevOps 플랫폼
-관리 주체 | GitHub (Managed) | 사용자 (Self-hosted) | 사용자 또는 GitLab
-인증 방식 | OIDC (Key-less) | Credential/Secret Key | 내장 환경 변수 관리
-학습 곡선 | 낮음 (YAML 기반) | 높음 (Groovy/Plug-in) | 중간 (YAML 기반)
+운영 방식 | Managed (완전 관리형) | Self-hosted (직접 구축) | 사용자 관리 또는 Managed
+인프라 공수 | Serverless 형태 | 서버 유지보수 필수 | 설치 및 관리 필요
+인증 보안 | OIDC (ID 기반 임시 권한) | Secret Key (고정 키 관리) | 환경 변수 기반
+GitHub 통합 | 네이티브 (PR/이벤트 연동) | 별도 플러그인 연동 필요 | 저장소 이전 필수 
+리소스 비용 | 사용량 기반 (서버 불필요) | 상시 인스턴스 비용 발생 | 인스턴스 혹은 플랜 비용
+
 
 ## github action을 사용했을 때 얻을 수 있는 점들
 
 - **인프라 운영 부담 제거:**
   - GitHub Actions는 별도의 CI 서버를 직접 구축·운영해야 하는 Jenkins와 달리 관리형(Serverless) CI 환경을 제공한다.
-  - 지금 단일 인스턴스로 빅뱅 배포를 하고 있기 때문에 메모리 관리가 빡빡한 상황에서 많은 메모리 용량을 차지 하는 jenkins까지 서버로 띄운다면은 운영의 어려움을 겪을 수 있다. 
+  - 지금 단일 인스턴스로 빅뱅 배포를 하고 있기 때문에 메모리 관리가 타이트한 상황에서 많은 메모리 용량을 차지 하는 jenkins까지 서버로 띄운다면은 운영의 어려움을 겪을 수 있다. 
   - 표 [jenkins 메모리 사용량]
 
     상태 | 최소 권장 | 실무 권장 (Small) | 비고
@@ -115,11 +118,6 @@
   - PR(Pull Request) 기반 개발 흐름에서는 GitHub Actions가 GitHub 저장소와 결합되어 있다
   - Jenkins는 외부 CI 대시보드를 병행해야 하고, GitLab CI/CD는 GitLab 중심 워크플로우에 최적화되어 있어 현재 GitHub 기반 개발 프로세스에서는 GitHub Actions가 가장 자연스럽다.
 
-   구분 | Jenkins | GitLab CI/CD | GitHub Actions (선택지)
-   -- | -- | -- | --
-   대시보드 | 별도 플러그인/도구 필요함 | GitLab MR 화면에 완전 통합 | GitHub PR 화면에 완전 통합
-   사용 방식 | 서버 설치 후 수동 연동 | GitLab 플랫폼 전체 기능 활용 | GitHub 이벤트 기반 자동화
-   현재 상황 | 운영 공수가 너무 큼 | 저장소를 옮겨야 함 | 현재 GitHub 환경 유지 가능
 
 - **보안 모델의 구조적 우위:**
   - CI 서버에 클라우드 자격 증명을 저장해야 하는 Jenkins 환경과 비교했을 때, GitHub Actions는 OIDC 기반 임시 토큰 인증을 기본 지원한다.
@@ -140,6 +138,12 @@
   - 한계 및 리스크 : YAML 기반 파이프라인은 복잡한 조건 분기나 동적 로직 구현에 한계가 있다.
   - 다른 도구 사용의 이점 : Jenkins는 Groovy 기반으로 복잡한 파이프라인 로직을 코드 수준에서 제어할 수 있다.
   - 대응 전략 : 본 프로젝트의 CI 흐름은 단순한 빌드·테스트·배포 구조이므로 YAML 기반 GitHub Actions로 충분하다고 판단하였다.
+
+- **서비스 가용성 의존도:**
+  - 한계 및 리스크 : GitHub Actions는 GitHub 플랫폼에 종속된 SaaS CI 도구로, GitHub 자체 장애 발생 시 CI/CD 파이프라인 전체가 중단되어 긴급 배포가 불가능한 리스크가 존재한다.
+  - 다른 도구 사용의 이점 : Jenkins 및 GitLab CI는 자체 인프라(On-premise 또는 클라우드)에 CI 서버를 직접 운영할 수 있어, 외부 플랫폼 장애와 무관하게 배포 파이프라인의 가용성을 독립적으로 유지할 수 있다.
+  - 대응 전략 : 본 프로젝트에서는 GitHub Actions 장애 상황을 대비하여,CI/CD 파이프라인을 우회해 운영 서버에 직접 배포할 수 있는
+긴급 수동 배포 가이드 및 스크립트를 별도로 관리한다. 이를 통해 CI 도구 장애 시에도 서비스 복구가 가능하도록 한다.
 
 
 
