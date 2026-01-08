@@ -513,8 +513,10 @@ Backend: Spring Boot (JVM)
 | 2회 | 0.000120 | 0.000327 | 0.003480 |
 | 3회 | 0.000134 | 0.000353 | 0.003873 |
 | **평균** | **0.000126** | **0.000344** | **0.003804** |
+
 <img width="1911" height="290" alt="NginxTest" src="https://github.com/user-attachments/assets/dfdc5932-300e-4fb9-8fc0-91c6ab3d3b13" />
 
+<br>
 **Apache**
 
 | 회차 | Connect (연결 시간) | TTFB (첫 바이트) | Total (전체 완료) |
@@ -527,6 +529,7 @@ Backend: Spring Boot (JVM)
 
 <img width="1912" height="374" alt="ApacheTest" src="https://github.com/user-attachments/assets/221c7607-208f-43ca-9632-a22ceeb81881" />
 
+<br>
 **Caddy**
 
 | 측정 회차 | Connect (연결 시간) | TTFB (첫 바이트) | Total (전체 완료) | 비고 |
@@ -539,6 +542,7 @@ Backend: Spring Boot (JVM)
 
 <img width="1914" height="357" alt="CaddyTest" src="https://github.com/user-attachments/assets/b83208e5-2091-4561-814a-939507b3ba3d" />
 
+<br>
 **OpenLiteSpeed**
 
 | 회차 | Connect (연결) | TTFB (응답 시작) | Total (전송 완료) |
@@ -551,6 +555,7 @@ Backend: Spring Boot (JVM)
 
 <img width="1896" height="400" alt="OpenLiteSpeed" src="https://github.com/user-attachments/assets/2c25a252-91ef-46b1-8f21-93df3b5ee4ec" />
 
+<br>
 **H2O**
 
 | 시도 | HTTP 상태 | Connect (초) | TTFB (초) | Total (초) |
@@ -563,6 +568,7 @@ Backend: Spring Boot (JVM)
 
 <img width="3818" height="740" alt="H2OTest" src="https://github.com/user-attachments/assets/f11ec59f-1a84-4d30-9697-aed1f9e97d0e" />
 
+---
 
 **실험 결과 분석**
 
@@ -573,8 +579,6 @@ Backend: Spring Boot (JVM)
 반면 TTFB(Time To First Byte)에서는 차이가 확인되었는데, Nginx(평균 0.000344초)와 OpenLiteSpeed(평균 0.000391초)가 상대적으로 빠른 응답 시작 시간을 보인 반면, Apache(평균 0.000565초)와 H2O(평균 0.001119초)는 내부 처리 단계에서 더 많은 지연이 발생하였다.
 
 **Total(전체 전송 시간)** 기준으로는 **Nginx(평균 0.003804초)**, **Caddy(평균 0.003968초)**, OpenLiteSpeed(평균 0.003969초)가 유사한 수준의 전송 성능을 보였으며, Apache(평균 0.005700초)와 H2O(평균 0.011320초)는 상대적으로 긴 전송 시간이 측정되었다.
-
----
 
 ---
 
