@@ -90,7 +90,6 @@ Response Body Example (JSON)
 ```json
 {
   "status": "success",
-  "remaining_count": 14,
   "data": {
     "quiz": {
       "room_id": 10,
