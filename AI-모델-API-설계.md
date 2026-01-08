@@ -24,7 +24,7 @@
 | 단계 | 이름 | 설명 | 입력 | 출력 |
 |---|---|---|---|---|
 | 1 | Candidate Retrieval | FAISS로 유저 취향에 부합하는 후보군 추출 | user_query / user_embedding | 모임 후보  N개 추출 |
-| 2 | Ranking | SBERT + LightGBM으로 온보딩 + 로그 기반 최종 순위 결정 | user features + candidates | TOP 4 반환 |
+| 2 | Ranking | SBERT + LightGBM(임시)으로 온보딩 + 로그 기반 최종 순위 결정 | user features + candidates | TOP 4 반환 |
 
 ---
 
@@ -61,7 +61,7 @@
 | 호출 주체 | Frontend |
 | 수신 주체 | FastAPI |
 | Endpoint | `POST /api/quiz/generate` |
-| 목적 | 도서 및 독후감 기반 AI 퀴즈(문제, 4지선다 선택지, 정답) 생성 및 반환 |
+| 목적 | 도서 기반 AI 퀴즈(문제, 4지선다 선택지, 정답) 생성 및 반환 |
 | 제한 사항 | 사용자별 일일 최대 15회 (초과 시 429 응답 + 버튼 비활성화를 위한 데이터 반환) |
 
 ---
@@ -80,10 +80,8 @@
 
 ```json
 {
-  "user_id": 505,
-  "room_id": 10,
-  "book_title": "1984",
-  "description": "빅 브라더의 감시가 숨 막히는 전체주의 사회를 다룬 소설..."
+  "title": 1984,
+  "author": "조지 오웰"
 }
 ```
 
@@ -167,7 +165,6 @@ Response Body Example (JSON)
 
 ```json
 {
-  "room_id": 10,
   "reports": [
     {
       "id": 9001,
@@ -257,8 +254,6 @@ Response Body Example (JSON)
 ### Request Body Example (JSON)
 ```json
 {
-  "user_id": 505,
-  "meeting_session_id": 10,
   "book_title": "데미안",
   "content": "헤르만 헤세의 '데미안'은 ..."
 }
@@ -267,19 +262,13 @@ Response Body Example (JSON)
 Response Body Example (JSON)
  통과 (200 OK)
 ```json
-```json
 {
   "id": 9001,
   "user_id": 505,
   "meeting_session_id": 10,
   "content": "헤르만 헤세의 '데미안'은 ...",
   "status": "SUBMITTED",
-  "rejection_reason": null,
-  "ai_validated_at": "2026-01-06T13:25:10",
-  "created_at": "2026-01-06T13:10:00.123456",
-  "updated_at": "2026-01-06T13:25:10.123456",
-  "deleted_at": null
-}
+  "rejection_reason": null
 ```
 반려 (200 OK)
 
@@ -290,11 +279,7 @@ Response Body Example (JSON)
   "meeting_session_id": 10,
   "content": "재미있었다. 재미있었다. 재미있었다...",
   "status": "REJECTED",
-  "rejection_reason": "의미 없는 문장이 반복되어 독후감으로 보기 어렵습니다.",
-  "ai_validated_at": "2026-01-06T13:26:02",
-  "created_at": "2026-01-06T13:12:10.000000",
-  "updated_at": "2026-01-06T13:26:02.000000",
-  "deleted_at": null
+  "rejection_reason": "의미 없는 문장이 반복되어 독후감으로 보기 어렵습니다."
 }
 ```
 
@@ -350,7 +335,6 @@ Response Body Example (JSON)
 {
   "room_id": 10,
   "session_id": "sess_20260106_01",
-  "generated_at": "2026-01-06T20:12:00+09:00",
   "summary": {
     "pro": [
       "① 대화가 끊겼을 때 AI가 질문을 던지면 흐름을 다시 살릴 수 있다.",
