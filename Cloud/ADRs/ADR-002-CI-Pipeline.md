@@ -120,7 +120,7 @@ CircleCI | 보통  | 준수한 연동성. 외부 서비스임에도 GitHub App �
   - 빌드 실패 시 PR 타임라인 내에 즉시 실패 상태 표시
   - 별도 사이트 이동 없이 로그를 바로 열람 가능
 
-- **공식 문서 확인**
+- **출처:**
   - [About status checks - GitHub Docs](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/about-status-checks)
 
 ### Jenkins
@@ -131,7 +131,7 @@ CircleCI | 보통  | 준수한 연동성. 외부 서비스임에도 GitHub App �
 - **설정 특성:**
     - GitHub Webhook의 Payload URL에 Jenkins 서버 주소를 직접 입력
     - Jenkins 측에 GitHub Plugin 설치 및 유지 필요
-- **공식 문서 확인:**
+- **출처:**
     - [Jenkins GitHub Plugin Documentation](https://plugins.jenkins.io/github/)
 
 ### GitLab CI/CD
@@ -140,17 +140,79 @@ CircleCI | 보통  | 준수한 연동성. 외부 서비스임에도 GitHub App �
 - **설정 특성:**
     - GitHub Personal Access Token(PAT)을 GitLab에 등록해야 함
     - GitHub → GitLab로 소스가 복제되는 미러링 상태가 별도로 표시됨
-- **공식 문서 확인:**
+- **출처:**
     - [GitLab CI/CD for external repositories](https://docs.gitlab.com/ee/ci/ci_cd_for_external_repos/)
 
 ### CircleCI
 - CircleCI는 GitHub App 기반으로 비교적 간단한 연동을 제공한다.
+- GitHub 연동 품질은 준수하지만,상세 분석이나 디버깅 단계에서는 외부 대시보드로의 이동이 불가피하다
 - **설정 특성:**
     - GitHub OAuth 로그인 후, 저장소를 ‘Follow’해야 파이프라인 생성
     - PR 상태 요약은 GitHub에서 확인 가능
     - 상세 빌드 로그 및 설정 변경 시 대시보드로 이동 필요
-- **공식 문서 확인:**
+- **출처:**
     - [CircleCI GitHub App integration guide](https://www.google.com/search?q=https://circleci.com/docs/github-apps/)
+
+GitHub를 중심으로 개발·리뷰가 이루어지는 현재 환경에서는, CI 도구가 해당 워크플로우를 끊지 않고 자연스럽게 이어주는지가 핵심 판단 기준이 된다.
+GitHub Actions는 PR 화면 내부에서 빌드 결과 확인, 로그 조회, 재실행까지 모두 가능해 개발 흐름이 단일 UI 내에서 완결된다.
+Jenkins와 CircleCI는 연동은 가능하지만, 빌드 상세 확인이나 설정 변경 시 외부 UI로 이동해야 해 워크플로우 단절이 발생한다.
+GitLab CI/CD는 GitHub 저장소를 유지할 경우 미러링이 필수로 요구되어 개발·CI 환경이 이중화된다.
+종합적으로, 개발 워크플로우 연속성 기준에서는 GitHub Actions가 가장 적합한 선택지로 판단된다.
+
+## 3.4 운영 효율성
+
+### GitHub Actions
+
+가장 적은 리소스로 최대의 결과를 내야 하는 Doctori 팀에 가장 부합하는 특징들입니다.
+
+- 인프라 구축 자체가 불필요함. YAML 파일 작성 즉시 GitHub 인프라에서 빌드 시작.
+- Runner(빌드 머신)의 OS 업데이트, 보안 패치, 성능 튜닝을 GitHub이 전담함.
+- 별도의 계정 관리나 서버 접속 권한 설정 없이 기존 GitHub Org 권한을 그대로 계승함.
+- `actions/setup-java` 등 공식 액션을 통해 복잡한 설치 스크립트 작성을 생략함.
+- **출처:** [(https://github.com/pricing)](https://github.com/pricing) 및 (https://docs.github.com/en/actions/using-github-hosted-runners)
+
+### Jenkins
+
+강력하지만, 그만큼 엔지니어의 리소스를 '서비스 개발'이 아닌 '도구 관리'에 쏟게 만듭니다.
+
+- 서버 할당, Java 설치, Jenkins 패키지 관리, 방화벽 설정 등 초기 공수가 매우 큼.
+- 수백 개의 플러그인 간 버전 충돌 및 보안 업데이트를 관리자가 수동으로 체크해야 함.
+- 빌드 시 발생하는 CPU/RAM 부하가 서버 전체에 미치는 영향을 직접 모니터링하고 조절해야 함.
+- GitHub과 서버 간의 통신(Webhook)이 끊기면 직접 로그를 뒤져 수동으로 복구해야 함.
+- **출처:** [[Jenkins 공식 관리자 가이드](https://www.jenkins.io/doc/book/managing/)]
+
+### GitLab CI/CD
+
+GitHub을 유지하면서 GitLab CI만 쓰려 할 때 발생하는 비효율이 핵심입니다.
+
+- GitHub 소스를 GitLab으로 실시간 복제(Mirroring)하는 상태를 지속적으로 감시해야 함.
+- 빌드를 수행할 'Runner'를 직접 등록하거나 GitLab의 공용 Runner 쿼터를 별도로 관리해야 함.
+- 이슈는 GitHub, CI는 GitLab으로 관리 도구가 분산되어 팀원 교육 비용이 발생함.
+- GitHub 접근을 위한 PAT(Personal Access Token)의 만료일을 관리하고 주기적으로 갱신해야 함.
+- **출처:** [[GitLab External Repositories 문서](https://docs.gitlab.com/ee/ci/ci_cd_for_external_repos/)]
+
+### CircleCI
+
+SaaS형으로 관리는 편하지만, 외부 도구로서의 연결 고리를 관리하는 공수가 생깁니다.
+
+- Orbs'라는 패키지 시스템으로 Jenkins보다 설정은 쉽지만, CircleCI 전용 문법 학습이 필요함.
+- 빌드 실패 시 GitHub이 아닌 CircleCI 대시보드로 이동해야 하므로 브라우저 탭 관리 및 컨텍스트 스위칭 발생.
+- GitHub Org와 CircleCI 계정 간의 연동 권한(OAuth/GitHub App)을 정기적으로 점검해야 함.
+- 사용량 기반 결제이므로, 예산을 초과하지 않도록 크레딧 소모량을 주기적으로 모니터링해야 함.
+- **출처:** [[CircleCI 공식 Orbs 레지스트리](https://circleci.com/developer/orbs)] 및 [[GitHub Integration 설정 가이드](https://www.google.com/search?q=https://circleci.com/docs/github-integration/)]
+
+운영 효율성 관점에서 가장 중요한 기준은 CI 인프라 자체를 운영·관리하는 데 소요되는 추가 비용을 최소화하는 것이다.
+GitHub Actions는 별도의 서버 구축이나 유지보수가 필요 없고, Runner 운영·보안 패치·권한 관리까지 GitHub가 전담하여 관리 부담이 거의 없다.
+Jenkins는 높은 자유도를 제공하는 대신 서버 관리, 플러그인 충돌, 자원 모니터링 등 지속적인 운영 공수가 요구된다.
+GitLab CI/CD는 GitHub를 유지할 경우 미러링 상태, Runner 관리, PAT 갱신 등 이중 관리 포인트가 발생한다.
+CircleCI는 SaaS 형태로 운영은 편리하지만 외부 대시보드 관리와 사용량 기반 비용 모니터링이 필요해 완전한 무관리 환경은 아니다.
+
+### 최종 CI 도구 산정 근거
+
+운영 효율성과 개발 워크플로우 연속성 두 관점을 종합할 때, 본 프로젝트의 제약 조건과 목표에 가장 부합하는 CI 도구는 GitHub Actions로 판단된다.
+GitHub Actions는 별도의 CI 인프라 구축·운영 없이도 안정적인 파이프라인을 제공해, 제한된 인력 환경에서 운영 부담을 최소화한다.
+또한 PR 기반 개발 흐름 전반을 GitHub UI 내에서 완결시켜, 개발·리뷰·빌드 과정의 단절을 발생시키지 않는다.
+이에 따라 GitHub 중심으로 협업이 이루어지는 현재 프로젝트 환경에서는 GitHub Actions가 가장 합리적인 선택이다.
 
 #### CI 파이프라인 트리거 조건
 - **main 브랜치** push 시: 전체 빌드 + 테스트 + 정적 분석 + 산출물 저장
