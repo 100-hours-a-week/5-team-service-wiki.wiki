@@ -240,6 +240,15 @@ Enterprise | 50,000분 | 50 GB | $21
 - 빌드를 수행할 'Runner'를 직접 등록하거나 GitLab의 공용 Runner 쿼터를 별도로 관리해야 함.
 - 이슈는 GitHub, CI는 GitLab으로 관리 도구가 분산됨
 - GitHub 접근을 위한 PAT(Personal Access Token)의 만료일을 관리하고 주기적으로 갱신해야 함.
+
+요금제 (Plan) | 월 요금 (사용자당) | 무료 빌드 시간 (Minutes/mo) | 주요 특징 (GitHub 연동 시)
+-- | -- | -- | --
+Free | $0 | 400분 | 외부 저장소(GitHub) 미러링 지원
+Premium | $29 | 10,000분 | 고도화된 보안 스캔, 빠른 코드 리뷰 도구
+Ultimate | $99 | 50,000분 | 전사적 보안 대시보드, 규정 준수 관리
+
+
+<!-- notionvc: 3b10fc08-1556-4767-a2cd-016901b4e4f6 -->
 - **출처:** [[GitLab External Repositories 문서](https://docs.gitlab.com/ee/ci/ci_cd_for_external_repos/)]
 
 ### CircleCI
@@ -248,6 +257,15 @@ Enterprise | 50,000분 | 50 GB | $21
 - 빌드 실패 시 GitHub이 아닌 CircleCI 대시보드로 이동해야 하므로 브라우저 탭 관리 및 컨텍스트 스위칭 발생.
 - GitHub Org와 CircleCI 계정 간의 연동 권한(OAuth/GitHub App)을 정기적으로 점검해야 함.
 - 사용량 기반 결제이므로, 예산을 초과하지 않도록 크레딧 소모량을 주기적으로 모니터링해야 함.
+
+요금제 (Plan) | 월 기본 요금 | 무료 크레딧 (월) | 예상 빌드 시간 (Linux 기준)
+-- | -- | -- | --
+Free | $0 | 6,000 크레딧 | 약 600분 (Medium 사양)
+Performance | $15 ~ | 30,000 크레딧+ | 팀 규모에 따른 동적 확장 가능
+Scale | $2,000 ~ | 별도 협의 | 대규모 엔터프라이즈용 보안/관리
+
+
+<!-- notionvc: 6f6ed769-9302-418a-8672-95873e6fb879 -->
 - **출처:** [[CircleCI 공식 Orbs 레지스트리](https://circleci.com/developer/orbs)] 및 [[GitHub Integration 설정 가이드](https://www.google.com/search?q=https://circleci.com/docs/github-integration/)]
 
 운영 효율성 관점에서 가장 중요한 기준은 CI 인프라 자체를 운영·관리하는 데 소요되는 추가 비용을 최소화하는 것이다.
@@ -258,10 +276,7 @@ CircleCI는 SaaS 형태로 운영은 편리하지만 외부 대시보드 관리�
 
 ### 최종 CI 도구 산정 근거
 
-운영 효율성과 개발 워크플로우 연속성 두 관점을 종합할 때, 본 프로젝트의 제약 조건과 목표에 가장 부합하는 CI 도구는 GitHub Actions로 판단된다.
-GitHub Actions는 별도의 CI 인프라 구축·운영 없이도 안정적인 파이프라인을 제공해, 제한된 인력 환경에서 운영 부담을 최소화한다.
-또한 PR 기반 개발 흐름 전반을 GitHub UI 내에서 완결시켜, 개발·리뷰·빌드 과정의 단절을 발생시키지 않는다.
-이에 따라 GitHub 중심으로 협업이 이루어지는 현재 프로젝트 환경에서는 GitHub Actions가 가장 합리적인 선택이다.
+운영 효율성과 개발 워크플로우 연속성 두 관점을 종합할 때, 본 프로젝트의 현재 제약 조건과 목표에 가장 부합하는 CI 도구는 GitHub Actions로 판단된다. GitHub Actions는 별도의 CI 인프라 구축·운영 없이도 안정적인 파이프라인을 제공하여, 제한된 인력 환경에서 운영 부담을 최소화한다. 또한 PR 기반 개발 흐름을 GitHub UI 내에서 완결시켜 개발·리뷰·빌드 과정의 단절을 발생시키지 않는다. 다만 향후 서비스 규모 확장이나 파이프라인의 복잡도가 증가할 경우, 보다 높은 커스터마이징 자유도를 제공하는 Jenkins로의 전환 또는 병행 운용 가능성도 열어두고 있다.
 
 #### CI 파이프라인 트리거 조건
 - **main 브랜치** push 시: 전체 빌드 + 테스트 + 정적 분석 + 산출물 저장
