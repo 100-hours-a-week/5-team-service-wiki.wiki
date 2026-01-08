@@ -103,12 +103,12 @@ GitHub 통합 | 네이티브 (PR/이벤트) | 별도 플러그인 필요 | 저�
 ## 3.3 개발 워크플로우(Github) 연속성
 
 
-도구 | 주요 특징 및 한계 (GitHub 환경 기준)
+도구 | 주요 특징 (GitHub 환경 기준)
 -- | --
-GitHub Actions | 컨텍스트 스위칭 제로. 별도 로그인이나 외부 사이트 이동 없이 PR 페이지 내에서 빌드 결과 확인, 로그 분석, 재실행이 모두 가능함. GitHub의 모든 이벤트(Issue, Release 등)와 즉각 연동됨.
-Jenkins | 도구 간 단절 발생. 빌드 상태 확인을 위해 Jenkins 서버(외부 UI)에 접속해야 함. Webhook 연동이 필수이며, 설정이 어긋날 경우 GitHub과 상태 동기화가 깨지는 경우가 잦음.
-GitLab CI/CD | 환경 이관 필수. GitHub 저장소를 미러링하거나 GitLab으로 완전히 옮겨야 최상의 경험 가능. GitHub과 연동해서 쓰려면 두 플랫폼의 인터페이스를 오가야 하므로 연속성이 크게 저해됨.
-CircleCI | 준수한 연동성. 외부 서비스임에도 GitHub App 연동이 잘 되어 있어 PR 피드백 속도가 빠름. 하지만 상세 로그 확인이나 세부 설정을 위해선 결국 CircleCI 전용 대시보드로 이동해야 함.
+GitHub Actions | 컨텍스트 스위칭 제로. 별도 로그인이나 외부 사이트 이동 없이 PR 페이지 내에서 빌드 결과 확인, 로그 분석, 재실행이 모두 가능함. 
+Jenkins | 도구 간 단절 발생. 빌드 상태 확인을 위해 Jenkins 서버(외부 UI)에 접속해야 함. Webhook 연동이 필수
+GitLab CI/CD | 환경 이관 필수. GitHub 저장소를 미러링하거나 GitLab으로 완전히 옮겨야 최상의 경험 가능. 
+CircleCI | 준수한 연동성. 외부 서비스임에도 GitHub App 연동이 잘 되어 있어 PR 피드백 속도가 빠름. 
 
 ### GitHub Actions
 
