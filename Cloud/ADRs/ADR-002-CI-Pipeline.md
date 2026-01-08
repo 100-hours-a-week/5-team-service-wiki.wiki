@@ -163,8 +163,6 @@ GitLab CI/CD는 GitHub 저장소를 유지할 경우 미러링이 필수로 요�
 
 ### GitHub Actions
 
-가장 적은 리소스로 최대의 결과를 내야 하는 Doctori 팀에 가장 부합하는 특징들입니다.
-
 - 인프라 구축 자체가 불필요함. YAML 파일 작성 즉시 GitHub 인프라에서 빌드 시작.
 - Runner(빌드 머신)의 OS 업데이트, 보안 패치, 성능 튜닝을 GitHub이 전담함.
 - 별도의 계정 관리나 서버 접속 권한 설정 없이 기존 GitHub Org 권한을 그대로 계승함.
@@ -172,8 +170,6 @@ GitLab CI/CD는 GitHub 저장소를 유지할 경우 미러링이 필수로 요�
 - **출처:** [(https://github.com/pricing)](https://github.com/pricing) 및 (https://docs.github.com/en/actions/using-github-hosted-runners)
 
 ### Jenkins
-
-강력하지만, 그만큼 엔지니어의 리소스를 '서비스 개발'이 아닌 '도구 관리'에 쏟게 만듭니다.
 
 - 서버 할당, Java 설치, Jenkins 패키지 관리, 방화벽 설정 등 초기 공수가 매우 큼.
 - 수백 개의 플러그인 간 버전 충돌 및 보안 업데이트를 관리자가 수동으로 체크해야 함.
@@ -183,8 +179,6 @@ GitLab CI/CD는 GitHub 저장소를 유지할 경우 미러링이 필수로 요�
 
 ### GitLab CI/CD
 
-GitHub을 유지하면서 GitLab CI만 쓰려 할 때 발생하는 비효율이 핵심입니다.
-
 - GitHub 소스를 GitLab으로 실시간 복제(Mirroring)하는 상태를 지속적으로 감시해야 함.
 - 빌드를 수행할 'Runner'를 직접 등록하거나 GitLab의 공용 Runner 쿼터를 별도로 관리해야 함.
 - 이슈는 GitHub, CI는 GitLab으로 관리 도구가 분산되어 팀원 교육 비용이 발생함.
@@ -192,8 +186,6 @@ GitHub을 유지하면서 GitLab CI만 쓰려 할 때 발생하는 비효율이 
 - **출처:** [[GitLab External Repositories 문서](https://docs.gitlab.com/ee/ci/ci_cd_for_external_repos/)]
 
 ### CircleCI
-
-SaaS형으로 관리는 편하지만, 외부 도구로서의 연결 고리를 관리하는 공수가 생깁니다.
 
 - Orbs'라는 패키지 시스템으로 Jenkins보다 설정은 쉽지만, CircleCI 전용 문법 학습이 필요함.
 - 빌드 실패 시 GitHub이 아닌 CircleCI 대시보드로 이동해야 하므로 브라우저 탭 관리 및 컨텍스트 스위칭 발생.
