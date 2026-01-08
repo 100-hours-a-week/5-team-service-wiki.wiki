@@ -445,6 +445,9 @@ Backend: Spring Boot (JVM)
 
 첫 서버 생성 후 실행 이후 메모리 확인:
 
+**테스트 전(서버 생성)**
+<img width="2414" height="232" alt="start" src="https://github.com/user-attachments/assets/9ec01bcb-8f35-416b-99df-97bab5d8c07b" />
+
 - 확인할 수 있는 사항
     - 기본적으로 OS 443MB 정도 차지
 - FE, BE, MySQL 구동 시 메모리 차지량 측정
@@ -460,13 +463,12 @@ Backend: Spring Boot (JVM)
 | **Caddy** | **약 10.8 MB** |
 | **OpenLiteSpeed** | **약 24.87 MB** |
 
-**테스트 전(서버 생성)**
-<img width="2414" height="232" alt="start" src="https://github.com/user-attachments/assets/9ec01bcb-8f35-416b-99df-97bab5d8c07b" />
 
 **테스트 전(FE, BE, DB)
 <img width="930" height="307" alt="nginxm" src="https://github.com/user-attachments/assets/3027a44f-84cc-44f7-8824-9aa13c80f09d" />
 
----
+####웹 서버 도구 비교
+
 **Nginx**
 <img width="1911" height="558" alt="nginxmem" src="https://github.com/user-attachments/assets/3d7f8689-834f-4461-a422-d53758cbbcc2" />
 
@@ -479,8 +481,11 @@ Backend: Spring Boot (JVM)
 **H2O**
 <img width="3794" height="290" alt="H2Omem" src="https://github.com/user-attachments/assets/0045df61-2295-423c-b730-94b8327e1283" />
 
+**OpenLightSpeed**
+<img width="1668" height="122" alt="openLightmem" src="https://github.com/user-attachments/assets/01ac1c38-255c-4c83-84ee-4deef2dc7b2c" />
+
 ---
-웹 서버는 아키텍처에 따라 메모리 사용 특성이 달라지며, **Apache**는 프로세스/스레드 기반 구조로 인해 접속자 수 증가 시 메모리 점유가 선형적으로 증가하는 반면, **Nginx**와 **H2O**는 이벤트 기반 구조를 통해 소수의 워커로 다수의 요청을 처리한다.
+웹 서버는 아키텍처에 따라 메모리 사용 특성이 달라지며, **Apache** 는 프로세스/스레드 기반 구조로 인해 접속자 수 증가 시 메모리 점유가 선형적으로 증가하는 반면, **Nginx**와 **H2O**는 이벤트 기반 구조를 통해 소수의 워커로 다수의 요청을 처리한다.
 
 실측 결과, 유휴 상태 기준 초기 메모리(RSS)는 **Nginx 약 2.4MB**, **Apache 약 5.3MB**, **H2O 약 9.59MB**, **Caddy 약 10.8MB**, **OpenLiteSpeed 약 24.87MB**로 최대 약 10배 이상의 차이를 보였다.
 
