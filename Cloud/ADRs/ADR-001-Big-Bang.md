@@ -395,16 +395,7 @@ Backend: Spring Boot (JVM)
   - 고정 Public IP
   - 방화벽
 
-👉 **총 예상 비용: $24/월 (한화 약 32,400원)**
-
-**비교: EC2 t3.medium 구성 시**
-- EC2 인스턴스: $30.37
-- EBS 50GB: $4.00
-- Elastic IP: $3.65
-- 데이터 전송료: ~$1.00
-- **합계: $38.02/월 (한화 약 51,300원)**
-
-**절감액: 월 $14.02 (~37% 저렴)**
+👉 **총 예상 비용: $24/월 (한화 약 32,400원, 크레딧 사용가능)**
 
 #### 1.8.6 최종 인프라 구조
 
@@ -489,7 +480,7 @@ Internet
 
 - 단일 인스턴스 환경의 제약: 현재는 비용 최적화를 위해 단일 인스턴스(Single Instance) 전략을 취하고 있습니다. 무중단 배포(Blue-Green 등)는 필연적으로 2배의 인프라 리소스와 로드밸런서(L4/L7) 구성을 요구합니다.
 
-- 오버 엔지니어링 방지: 배포 방식 때문에 인프라 복잡도를 높이는 것은 '주객전도(Tail wagging the dog)'입니다. 현재의 인프라 규모와 비용 구조에는 Big Bang 배포가 기술적으로 가장 자연스럽고 합리적인 선택입니다.
+- 오버 엔지니어링 방지: 배포 방식 때문에 인프라 복잡도를 높이는 것은 '주객전도'입니다. 현재의 인프라 규모와 비용 구조에는 Big Bang 배포가 기술적으로 가장 자연스럽고 합리적인 선택입니다.
 
 ---
 
@@ -527,14 +518,14 @@ Internet
 
 **Target Scenario**: [탐색-가입 흐름] Home(목록 조회) → Detail(상세 조회) → Join(가입 신청)
 
-**Assumptions (MVP 기준)**:
-- Session Duration: 평균 40초 체류
-- Avg Requests per User: 4.6회 (전환율 고려 시 유저 1인당 평균 발생 API 수)
-- Server Throughput: 50 RPS (Lightsail 4GB, DB Connection 15개 기준)
+**가정 (Assumptions, MVP 기준)**:
+- 사용자 체류시간(Session Duration): 평균 40초 체류
+- 유저당 평균 요청수 (Avg Requests per User): 4.6회 (전환율 고려 시 유저 1인당 평균 발생 API 수)
+- 서버 쓰루풋(Server Throughput): 50 RPS (Lightsail 4GB, DB Connection 15개 기준)
 
 **Capacity Estimation**:
-- Max Concurrent Users (최대 동시 접속자): 약 400~430명
-- Bottleneck Point: 참여하기(Join) 요청이 몰리는 순간. 조회(Read)는 버티더라도, meeting_member 테이블의 Write Lock 경합으로 인해 순간적인 DB 커넥션 풀 고갈(Connection Pool Exhaustion)이 발생할 수 있음.
+- 최대 동시 접속자 (Max Concurrent Users ): 약 400~430명
+- 병목지점 (Bottleneck Point): 참여하기(Join) 요청이 몰리는 순간. 조회(Read)는 버티더라도, meeting_member 테이블의 Write Lock 경합으로 인해 순간적인 DB 커넥션 풀 고갈(Connection Pool Exhaustion)이 발생할 수 있음.
 
 <details>
 <summary>👉 <strong>[Click] 상세 용량 산정 근거 (Calculation Logic)</strong></summary>
@@ -543,22 +534,22 @@ Internet
 
 **기본 가정 (Assumptions)**
 - **Server Spec:** AWS Lightsail 4GB (2 vCPU, 4GB RAM)
-- **Bottleneck Resource:** DB Connection Pool (Max 15)
+- **병목 리소스(Bottleneck Resource):** DB Connection Pool (Max 15)
   - *이유: 단일 서버에서 WAS와 DB가 자원을 공유하므로 Context Switching 비용 최소화를 위해 보수적 설정*
-- **Avg Latency:** 0.3 sec (Query Tuning 적용 기준)
+- **평균 지연시간(Avg Latency):** 0.3 sec (Query Tuning 적용 기준)
 
 **서버 처리량 (Server Throughput)**
 
 서버가 1초에 처리할 수 있는 최대 API 요청 수 (RPS)
-> **Formula:** `Max Connections / Avg Latency`
-> **Calculation:** `15 / 0.3 = 50 RPS`
+> **계산식 (Formula):** `Max Connections / Avg Latency`
+> **결과 (Calculation):** `15 / 0.3 = 50 RPS`
 
 **사용자 시나리오 부하 (User Request Pattern)**
 
 MVP 핵심 시나리오(탐색~신청) 기준 1인당 평균 발생 요청 수
 - **Scenario:** Home(리스트 조회, 100명 진입) → Detail(모임 상세 조회, 50명 전환, 5 API) → Join(모임 참여, 10명 전환, 1 API)
-- **Avg Requests:** 4.6 Requests / User
-  - *Home (2 req) + Detail (5 req × 50%) + Join (1 req × 10%)*
+- **Avg Requests(평균 요청):** 4.6 Requests / User
+  - *Home(리스트 조회, 2 req) + Detail (모임 상세, 5 req × 50%) + Join (모임 참여, 1 req × 10%)*
 - **Avg Session Time (유저가 평균적으로 머무는 시간):** 40 sec
 
 **동시 접속자 수 한계 (Capacity Limit)**
@@ -580,7 +571,7 @@ MVP 핵심 시나리오(탐색~신청) 기준 1인당 평균 발생 요청 수
 
 | 구분 | 모니터링 지표 (Threshold) | 의미 | 대응 전략 (Next Action) |
 | --- | --- | --- | --- |
-| **Memory** | ** 사용률 > 80% 지속** | 물리 메모리 부족 | **1단계: DB 분리 (RDS 도입)**<br><br>가장 메모리를 많이 점유하는 DB를 우선 분리 |
+| **Memory** | ** 사용률 > 80% 지속** | 물리 메모리 부족 | **1단계: DB 분리 (RDS 등 도입 고려 )**<br><br>가장 메모리를 많이 점유하는 DB를 우선 분리 |
 | **CPU** | **CPU 사용률 > 80% 지속** | 처리 능력 한계 도달 | **2단계: 인스턴스 Scale-up**<br><br>(Lightsail 4GB → 8GB or EC2 c5.large) |
 | **Latency** | **API 응답 시간(p99) > 2.0s** | 사용자 경험을 해치는 수준의 지연 발생 | **3단계: 로드밸런서(ALB) 도입**<br><br>단일 서버 한계 도달, 다중 서버 구성 필요 |
 | **DB** | **Disk Queue Depth > 10** | DB 처리 속도가 요청 속도를 따라가지 못함 | **RDS 도입 및 스토리지 최적화** |
@@ -617,8 +608,7 @@ MVP 핵심 시나리오(탐색~신청) 기준 1인당 평균 발생 요청 수
 
 **정량적 기준**:
 - **주 배포 빈도 ≥ 주 3회**: 현재(주 1~2회)보다 빈번한 배포가 필요할 때
-- **MAU ≥ 100명**: 현재 목표(30~50명)의 2배 이상 성장 시
-- **Peak 동시 접속자 ≥ 20명**: 배포 시간대 회피가 어려워질 때
+- **MAU ≥ 300명**: 현재 목표(30~50명) 이상 성장 시
 
 **정성적 기준**:
 - **다운타임 민감도 증가**:
