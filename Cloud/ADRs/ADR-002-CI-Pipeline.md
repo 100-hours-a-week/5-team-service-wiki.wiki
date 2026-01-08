@@ -202,7 +202,6 @@ GitHub를 중심으로 개발·리뷰가 이루어지는 현재 환경에서는,
 - 인프라 구축 자체가 불필요함. YAML 파일 작성 즉시 GitHub 인프라에서 빌드 시작.
 - Runner(빌드 머신)의 OS 업데이트, 보안 패치, 성능 튜닝을 GitHub이 전담함.
 - 별도의 계정 관리나 서버 접속 권한 설정 없이 기존 GitHub Org 권한을 그대로 계승함.
-- `actions/setup-java` 등 공식 액션을 통해 복잡한 설치 스크립트 작성을 생략함.
 
 **요금제별 비공개 저장소(Private) 제공량**
 요금제 (Plan) | 월간 무료 실행 시간 (Minutes) | 기본 스토리지 (Storage) | 월 요금 (사용자당)
@@ -238,7 +237,7 @@ Enterprise | 50,000분 | 50 GB | $21
 
 - GitHub 소스를 GitLab으로 실시간 복제(Mirroring)하는 상태를 지속적으로 감시해야 함.
 - 빌드를 수행할 'Runner'를 직접 등록하거나 GitLab의 공용 Runner 쿼터를 별도로 관리해야 함.
-- 이슈는 GitHub, CI는 GitLab으로 관리 도구가 분산되어 팀원 교육 비용이 발생함.
+- 이슈는 GitHub, CI는 GitLab으로 관리 도구가 분산됨
 - GitHub 접근을 위한 PAT(Personal Access Token)의 만료일을 관리하고 주기적으로 갱신해야 함.
 - **출처:** [[GitLab External Repositories 문서](https://docs.gitlab.com/ee/ci/ci_cd_for_external_repos/)]
 
