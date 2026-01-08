@@ -37,8 +37,9 @@
   - PR을 통한 main 브랜치 병합
 - **현재 배포 빈도**: 주 1~2회 (ADR-001 참조)
 - **기술 스택**:
-  - Backend: Spring Boot (Java 17), Gradle
+  - Backend: Spring Boot (Java 21), Gradle
   - Frontend: Next.js (React), npm
+  - AI Server: FastAPI (Python 3.11), Poetry
   - Database: MySQL
   - Infrastructure: AWS EC2, NGINX
 
@@ -239,15 +240,6 @@ Enterprise | 50,000분 | 50 GB | $21
 - 빌드를 수행할 'Runner'를 직접 등록하거나 GitLab의 공용 Runner 쿼터를 별도로 관리해야 함.
 - 이슈는 GitHub, CI는 GitLab으로 관리 도구가 분산됨
 - GitHub 접근을 위한 PAT(Personal Access Token)의 만료일을 관리하고 주기적으로 갱신해야 함.
-
-요금제 (Plan) | 월 요금 (사용자당) | 무료 빌드 시간 (Minutes/mo) | 주요 특징 (GitHub 연동 시)
--- | -- | -- | --
-Free | $0 | 400분 | 외부 저장소(GitHub) 미러링 지원
-Premium | $29 | 10,000분 | 고도화된 보안 스캔, 빠른 코드 리뷰 도구
-Ultimate | $99 | 50,000분 | 전사적 보안 대시보드, 규정 준수 관리
-
-
-<!-- notionvc: 5225437f-4464-43d4-8548-80375fbf4a90 -->
 - **출처:** [[GitLab External Repositories 문서](https://docs.gitlab.com/ee/ci/ci_cd_for_external_repos/)]
 
 ### CircleCI
@@ -256,15 +248,6 @@ Ultimate | $99 | 50,000분 | 전사적 보안 대시보드, 규정 준수 관리
 - 빌드 실패 시 GitHub이 아닌 CircleCI 대시보드로 이동해야 하므로 브라우저 탭 관리 및 컨텍스트 스위칭 발생.
 - GitHub Org와 CircleCI 계정 간의 연동 권한(OAuth/GitHub App)을 정기적으로 점검해야 함.
 - 사용량 기반 결제이므로, 예산을 초과하지 않도록 크레딧 소모량을 주기적으로 모니터링해야 함.
-
-요금제 (Plan) | 월 기본 요금 | 무료 크레딧 (월) | 예상 빌드 시간 (Linux 기준)
--- | -- | -- | --
-Free | $0 | 6,000 크레딧 | 약 600분 (Medium 사양)
-Performance | $15 ~ | 30,000 크레딧+ | 팀 규모에 따른 동적 확장 가능
-Scale | $2,000 ~ | 별도 협의 | 대규모 엔터프라이즈용 보안/관리
-
-
-<!-- notionvc: b0fa5de3-af39-4ccf-8221-73ad64e3d4cb -->
 - **출처:** [[CircleCI 공식 Orbs 레지스트리](https://circleci.com/developer/orbs)] 및 [[GitHub Integration 설정 가이드](https://www.google.com/search?q=https://circleci.com/docs/github-integration/)]
 
 운영 효율성 관점에서 가장 중요한 기준은 CI 인프라 자체를 운영·관리하는 데 소요되는 추가 비용을 최소화하는 것이다.
@@ -293,70 +276,94 @@ GitHub Actions는 별도의 CI 인프라 구축·운영 없이도 안정적인 �
 
 ```mermaid
 graph TB
-  A[Developer Push/PR] --> B{Trigger Condition}
+  %% 스타일 정의 (깔끔한 파스텔 톤)
+  classDef startNode fill:#e1f5ff,stroke:#339af0,stroke-width:2px,rx:5,ry:5;
+  classDef triggerNode fill:#fff4e6,stroke:#fcc419,stroke-width:2px,rx:5,ry:5;
+  classDef stageNode fill:#fff,stroke:#ced4da,stroke-width:1px,rx:5,ry:5;
+  classDef futureNode fill:#f8f9fa,stroke:#adb5bd,stroke-width:1px,stroke-dasharray: 5 5,color:#868e96;
 
-  B -->|feature branch| D
-  B -->|PR to main| C
-  B -->|main branch| C
+  %% 시작점 및 트리거
+  A[Developer Push/PR]:::startNode --> B{Trigger Condition}:::triggerNode
 
-  %% --------------------------
-  %% Full Pipeline (Initial Big Bang)
-  %% --------------------------
-  subgraph C[Full Pipeline - Initial Big Bang]
-    direction TB
-
-    C1[Stage 1 - Code Checkout] --> C2[Stage 2 - Dependency Installation]
-    C2 --> C3[Stage 3 - Quality Gate]
-
-    %% Build runs after quality gate
-    C3 --> P{Stage 4 - Build in parallel}
-    P --> C4B[Backend Build - Gradle build -x test]
-    P --> C4F[Frontend Build - npm run build]
-
-    %% Tests run after both builds
-    C4B --> T{Stage 5 - Test in parallel}
-    C4F --> T
-    T --> C5B[Backend Unit Tests + Coverage]
-    T --> C5F[Frontend Unit Tests + Coverage]
-
-    %% Artifacts after tests
-    C5B --> C6[Stage 6 - Artifact Storage]
-    C5F --> C6
-
-    C6 --> C7[Stage 7 - Notification - Discord]
-  end
+  %% 분기
+  B -->|feature branch| LightStart
+  B -->|PR or Main| FullStart
 
   %% --------------------------
   %% Light Pipeline (Feature - Fast)
   %% --------------------------
-  subgraph D[Light Pipeline - Fast]
+  subgraph LightPipeline [Light Pipeline - Fast]
     direction TB
+    LightStart[Stage 1<br/>Code Checkout]:::stageNode
+    D2[Stage 2<br/>Dep Install]:::stageNode
+    D3[Stage 3<br/>Quality Gate]:::stageNode
+    D4[Stage 4<br/>Build]:::stageNode
+    D5[Stage 5<br/>Test]:::stageNode
+    D6[Stage 7<br/>Noti - Discord]:::stageNode
 
-    D1[Stage 1 - Code Checkout] --> D2[Stage 2 - Dependency Installation]
-    D2 --> D3[Stage 3 - Quality Gate]
-    D3 --> D4[Stage 4 - Build]
-    D4 --> D5[Stage 5 - Test]
-    D5 --> D6[Stage 7 - Notification - Discord]
+    LightStart --> D2 --> D3 --> D4 --> D5 --> D6
   end
 
   %% --------------------------
-  %% Future Expansion (Optional)
+  %% Full Pipeline (Initial Big Bang)
   %% --------------------------
-  subgraph F[Future Expansion - Optional]
+  subgraph FullPipeline [Full Pipeline - Initial Big Bang]
     direction TB
-    F1[Parallelize: quality gate and builds]
-    F2[Add code quality analysis - Sonar]
-    F3[Add security scans - SAST and SCA strong]
-    F4[Add artifact promotion - deploy from stored artifacts]
+    FullStart[Stage 1<br/>Code Checkout]:::stageNode
+    C2[Stage 2<br/>Dep Install]:::stageNode
+    C3[Stage 3<br/>Quality Gate]:::stageNode
+    
+    FullStart --> C2 --> C3
+
+    %% 병렬 빌드 구간 (서브그래프로 묶어서 정렬)
+    subgraph BuildStage [Stage 4 - Build]
+      direction TB
+      C4B[Backend Build<br/>Gradle build -x test]:::stageNode
+      C4F[Frontend Build<br/>npm run build]:::stageNode
+    end
+    
+    C3 --> C4B
+    C3 --> C4F
+
+    %% 병렬 테스트 구간
+    subgraph TestStage [Stage 5 - Test]
+      direction TB
+      C5B[Backend Unit Tests<br/>+ Coverage]:::stageNode
+      C5F[Frontend Unit Tests<br/>+ Coverage]:::stageNode
+    end
+
+    C4B --> C5B
+    C4F --> C5F
+
+    %% 아티팩트 및 알림
+    C6[Stage 6<br/>Artifact Storage]:::stageNode
+    C7[Stage 7<br/>Noti - Discord]:::stageNode
+
+    C5B --> C6
+    C5F --> C6
+    C6 --> C7
   end
 
+  %% --------------------------
+  %% Future Expansion
+  %% --------------------------
+  subgraph Future [Future Expansion - Optional]
+    direction TB
+    F1[Parallelize: Quality Gate & Builds]:::futureNode
+    F2[Add Sonar Analysis]:::futureNode
+    F3[Add Security Scans SAST/SCA]:::futureNode
+    F4[Artifact Promotion]:::futureNode
+  end
+
+  %% 미래 확장 연결 (점선)
   C7 -.-> F1
 
-  style A fill:#e1f5ff
-  style B fill:#fff4e6
-  style C fill:#e6f7ff,stroke:#339af0,stroke-width:1px
-  style D fill:#f4fce3,stroke:#74b816,stroke-width:1px
-  style F fill:#f1f3f5,stroke:#868e96,stroke-width:1px
+  %% 전체 영역 색상
+  style LightPipeline fill:#f4fce3,stroke:#74b816,stroke-width:2px
+  style FullPipeline fill:#e6f7ff,stroke:#339af0,stroke-width:2px
+  style Future fill:#f8f9fa,stroke:#adb5bd,stroke-width:1px,stroke-dasharray: 5 5
+  style BuildStage fill:#fff,stroke:none
+  style TestStage fill:#fff,stroke:none
 ```
 
 #### 파이프라인 단계 (Stages)
@@ -382,22 +389,25 @@ graph TB
 **Stage 1: Code Checkout**
 - Git 레포지토리에서 최신 코드 체크아웃
 - PR 빌드일 경우 PR 소스 브랜치 기준으로 체크아웃
-- 
+
 
 **Stage 2: Dependency Installation**
 - Backend: Gradle 의존성 설치
 	( `./gradlew --no-daemon dependencies` ), 가벼운 확인용, 다운로드가 완전히 보장되진 않을 수 있음
 - Frontend: npm 의존성 설치 (`npm ci`)
+- AI Server: Poetry 의존성 설치 (`poetry install`)
 - 캐싱 전략:
   - Gradle 캐시: `~/.gradle/caches`, `~/.gradle/wrapper`
   - npm 캐시: `~/.npm`
+  - Poetry 캐시: `~/.cache/pypoetry`
   - lockfile 기반 캐시 키 사용:
     - Backend: `**/*.gradle*, gradle-wrapper.properties`
     - Frontend: `package-lock.json`
+    - AI Server: `poetry.lock`
   - 예상 빌드 시간 단축: 20~40%
 
 Stage 3: Quality Gate (빠른 품질 체크)
-- 목적: “빌드/테스트 전에 빨리 실패시키기”로 CI 낭비 최소화
+- 목적: "빌드/테스트 전에 빨리 실패시키기"로 CI 낭비 최소화
 - Backend
 	- Checkstyle
 	- 명령어 예시: `./gradlew checkstyleMain checkstyleTest --no-daemon`
@@ -409,13 +419,22 @@ Stage 3: Quality Gate (빠른 품질 체크)
 	  -	명령어 예시: `npm run format:check`
 	-	TypeScript 타입체크(빌드 전에 명시적으로 돌리고 싶을 때)
 	-	명령어 예시: `npm run typecheck`
+
+- AI Server
+	- Ruff (Python Linter)
+	  - 명령어 예시: `poetry run ruff check .`
+	- Black (Code Formatter 검사)
+	  - 명령어 예시: `poetry run black --check .`
+	- MyPy (타입 체크)
+	  - 명령어 예시: `poetry run mypy .`
+
 - 실패 조건: 하나라도 실패 시 파이프라인 중단
 - 로컬 정책(권장)
 	-	포맷/기본 린트는 pre-commit에서 자동 수정
-	-	CI에서는 “검사만” 수행
+	-	CI에서는 "검사만" 수행
 
 
-**Stage 3: Build**
+**Stage 4: Build**
 - **Backend**: Spring Boot 애플리케이션 빌드
   - 명령어: `./gradlew build --no-daemon -x test`
   - 빌드 성공 조건: 컴파일 에러 없음
@@ -424,11 +443,16 @@ Stage 3: Quality Gate (빠른 품질 체크)
   - 명령어: `npm run build`
   - 빌드 성공 조건: 빌드 실패 없음(타입/번들 오류 포함)
   - 산출물: `.next/` 디렉토리
+- **AI Server**: FastAPI 애플리케이션 검증
+  - 명령어: `poetry run python -m py_compile app/main.py`
+  - 빌드 성공 조건: Python 문법 오류 없음
+  - 참고: FastAPI는 인터프리터 언어이므로 별도 빌드 산출물 없음
 
 **Stage 5: Test(단위 테스트 + 커버리지)**
 - **단위 테스트 (Unit Test)**:
   - Backend: `./gradlew test --no-daemon` (JUnit 5)
   - Frontend: `npm test` (Jest)
+  - AI Server: `poetry run pytest --cov=app --cov-report=xml` (Pytest + Coverage)
 - **통합 테스트 (Integration Test)**: 초기 빅뱅 단계에서는 mvp이후 단계에서 추가 예정
 - **테스트 커버리지 목표**:
   - MVP 단계: 40% 이상 (점진적 증가)
@@ -441,28 +465,30 @@ Stage 3: Quality Gate (빠른 품질 체크)
 - 저장 대상
 	-	Backend JAR: build/libs/*.jar
 	-	Frontend 빌드 결과: .next/
+	-	AI Server: 소스 코드 스냅샷 (ai-server/)
 - 저장 위치
 	-	GitHub Actions Artifacts
--	보관 기간
-	-	main 브랜치: 기본 30일(필요 시 조정)
-  - feature 브랜치: 기본 3일(필요 시 조정)
+-	보관 기간 (빅뱅 MVP 최적화)
+	-	main 브랜치: 7일 (주 1-2회 배포로 충분)
+  - PR/feature 브랜치: 업로드 안 함 (무료 티어 스토리지 절약)
+- Artifact 명명 규칙
+  - 커밋 SHA 포함: `{service}-{type}-{sha}`
+  - 예: `backend-jar-abc1234`, `frontend-build-def5678`
 -	용도
 	-	초기: 배포 실패 시 원인 분석/재현
 	-	이후: CD 파이프라인에서 동일 산출물로 배포
-  - 최근 N개의 성공 빌드 산출물을 보관(기본 2개)
-  - 산출물에 커밋 해시/빌드 번호 메타데이터 포함
-  - 목적: 배포 실패 시 ‘직전 성공 산출물’로 복구 가능하도록 제공
+  - 목적: 배포 실패 시 '최근 성공 산출물'로 복구 가능하도록 제공
 
 **Stage 7: Notification (알림)**
 - 빌드 성공/실패 알림
 - 알림 채널: 디스코드(팀 개발 채널)
 - 알림 내용
 	- 상태: Success/Failure
-	-	대상: 브랜치/PR 번호(가능하면)
+	-	대상: 브랜치/PR 번호
 	-	커밋 정보: 작성자, 커밋 메시지, 커밋 해시
 	-	실패 단계: 어느 Stage에서 실패했는지
 	-	로그/런 링크: GitHub Actions Run 링크
-	-	소요 시간: 총 실행 시간 및 주요 구간(가능하면)
+	-	소요 시간: 총 실행 시간 및 주요 구간
 
 ---
 
@@ -503,7 +529,7 @@ Stage 3: Quality Gate (빠른 품질 체크)
   - 예상 학습 시간: 2~3시간 (문서화 및 예제 제공)
 - **무료 티어 제약**:
   - Private 레포지토리: 월 2,000분
-  - 현재 예상 사용량: 월 80~160분 (주 1~2회 배포 × 8~10분)
+  - 현재 예상 사용량: 월 80 ~ 160분 (주 1 ~ 2회 배포 × 8 ~ 10분)
   - 배포 빈도 증가 시 (주 5회 이상) 유료 전환 필요 ($0.008/분)
   - 월 2,000분 초과 시 추가 비용: 약 $10~20/월 예상
 
@@ -512,31 +538,6 @@ Stage 3: Quality Gate (빠른 품질 체크)
 >
 > **장기적 개발 효율성을 위한 선제적 투자**
 >
-
----
-
-### **7. Implementation Plan (구현 계획)**
-
-#### Phase 1: 기본 CI 파이프라인 구축 (1주차)
-- [ ] CI 도구 셋업 및 레포지토리 연동
-- [ ] Backend 빌드 자동화
-- [ ] Frontend 빌드 자동화
-- [ ] 기본 알림 설정 (디스코드/슬랙)
-
-#### Phase 2: 테스트 자동화 (2주차)
-- [ ] 단위 테스트 통합
-- [ ] 테스트 커버리지 리포트 생성
-- [ ] PR 체크 연동 (테스트 통과 시에만 병합 가능)
-
-#### Phase 3: 정적 분석 및 품질 검사 (3주차)
-- [ ] 린트 검사 추가
-- [ ] 코드 스타일 검사 추가
-- [ ] [선택] 보안 취약점 스캔 추가
-
-#### Phase 4: 최적화 및 모니터링 (4주차)
-- [ ] 빌드 시간 최적화 (캐싱 전략)
-- [ ] 빌드 통계 대시보드 구축
-- [ ] 팀 교육 및 문서화
 
 ---
 
@@ -591,7 +592,6 @@ CI 도입 효과를 측정하기 위한 지표:
 ### **12. Next Step (후속 계획)**
 
 - ADR-003: CD(지속적 배포) 도입 검토
-- ADR-004: 무중단 배포 전략 수립 (Blue-Green / Rolling Update)
 
 ---
 
@@ -600,6 +600,47 @@ CI 도입 효과를 측정하기 위한 지표:
 #### CI 설정 파일 위치
 - **파일명**: `.github/workflows/ci.yml`
 - **레포지토리 경로**: `<repository-root>/.github/workflows/ci.yml`
+
+#### MVP 단계 최적화 적용 사항
+
+다음 개선사항들을 빅뱅 MVP 환경에 맞춰 적용했습니다:
+
+**1. 중복 실행 방지 (concurrency)**
+- PR 수정 시 이전 빌드를 자동 취소하여 무료 티어 2,000분 절약
+- 예상 절감: 30-40% 빌드 시간 감소
+- MVP 적합도: ⭐⭐⭐⭐⭐
+
+**2. Working Directory 설정**
+- `cd` 명령어 반복 제거로 가독성 향상 및 실수 방지
+- 모든 step에서 자동으로 해당 디렉토리에서 실행
+- MVP 적합도: ⭐⭐⭐⭐⭐
+
+**3. PR HEAD SHA 체크아웃**
+- PR의 실제 커밋을 체크아웃하여 정확한 테스트 보장
+- 머지 커밋이 아닌 개발자가 작성한 실제 코드 검증
+- MVP 적합도: ⭐⭐⭐⭐
+
+**4. Artifact 정책 최적화**
+- 보관 기간: 30일 → 7일 (빅뱅은 주 1-2회 배포로 충분)
+- PR/Feature 브랜치: 업로드 안 함 (스토리지 절약)
+- main 브랜치만 업로드하여 무료 500MB 한도 효율적 사용
+- 이름에 커밋 SHA 포함하여 추적성 향상
+- MVP 적합도: ⭐⭐⭐⭐⭐
+
+**5. Node.js 버전 업그레이드**
+- 18 → 20 (LTS 최신 버전, 18은 2025년 4월 EOL)
+- MVP 적합도: ⭐⭐⭐⭐
+
+**6. Discord 알림 개선**
+- 실패 시 GitHub Actions Run 링크 직접 포함
+- 빠른 문제 확인 및 디버깅 가능
+- MVP 적합도: ⭐⭐⭐⭐
+
+**보류 사항**
+- **Artifact 자동 정리**: 주 1-2회 배포로 artifact 생성량 적어 현 단계에서는 불필요
+- **Build + Test 통합**: Quality Gate는 유지 (빠른 실패 전략 중요)
+
+---
 
 #### 핵심 설정: Backend CI
 
@@ -617,37 +658,52 @@ on:
     paths:
       - 'backend/**'
 
+# 중복 실행 방지 (PR 수정 시 이전 빌드 취소로 무료 티어 절약)
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
+    # working directory 설정으로 cd 반복 제거
+    defaults:
+      run:
+        working-directory: backend
+
     steps:
-      # Stage 1: Code Checkout
+      # Stage 1: Code Checkout (PR의 실제 커밋 체크아웃)
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       # Stage 2: Setup Java & Gradle Cache
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '21'
           distribution: 'temurin'
           cache: 'gradle'
 
-      # Stage 3: Build
       - name: Grant execute permission for gradlew
-        run: chmod +x ./backend/gradlew
+        run: chmod +x ./gradlew
 
+      - name: Install dependencies
+        run: ./gradlew --no-daemon dependencies
+
+      # Stage 3: Quality Gate (빠른 품질 체크)
+      - name: Run Checkstyle
+        run: ./gradlew checkstyleMain checkstyleTest --no-daemon
+
+      # Stage 4: Build
       - name: Build with Gradle
-        run: |
-          cd backend
-          ./gradlew build --no-daemon -x test
+        run: ./gradlew build --no-daemon -x test
 
-      # Stage 4: Test
+      # Stage 5: Test
       - name: Run tests
-        run: |
-          cd backend
-          ./gradlew test --no-daemon
+        run: ./gradlew test --no-daemon
 
       - name: Publish test results
         uses: EnricoMi/publish-unit-test-result-action@v2
@@ -655,21 +711,14 @@ jobs:
         with:
           files: backend/build/test-results/**/*.xml
 
-      # Stage 5: Static Analysis (선택사항)
-      - name: Run Checkstyle
-        run: |
-          cd backend
-          ./gradlew checkstyleMain checkstyleTest
-        continue-on-error: true
-
-      # Stage 6: Upload Artifacts
+      # Stage 6: Upload Artifacts (main 브랜치만, 7일 보관)
       - name: Upload JAR artifact
-        if: success()
+        if: success() && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: backend-jar
+          name: backend-jar-${{ github.sha }}
           path: backend/build/libs/*.jar
-          retention-days: 30
+          retention-days: 7
 
       # Stage 7: Notification (Discord)
       - name: Notify Discord on failure
@@ -677,9 +726,9 @@ jobs:
         uses: sarisia/actions-status-discord@v1
         with:
           webhook: ${{ secrets.DISCORD_WEBHOOK }}
-          status: ${{ job.status }}
+          status: failure
           title: "Backend CI Failed"
-          description: "Build or tests failed. Check logs for details."
+          description: "Check: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 ```
 
 #### 핵심 설정: Frontend CI
@@ -698,42 +747,57 @@ on:
     paths:
       - 'frontend/**'
 
+# 중복 실행 방지 (PR 수정 시 이전 빌드 취소로 무료 티어 절약)
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
+    # working directory 설정으로 cd 반복 제거
+    defaults:
+      run:
+        working-directory: frontend
+
     steps:
-      # Stage 1: Code Checkout
+      # Stage 1: Code Checkout (PR의 실제 커밋 체크아웃)
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      # Stage 2: Setup Node & npm Cache
+      # Stage 2: Setup Node & Install Dependencies
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '20'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
-      # Stage 2: Install Dependencies
       - name: Install dependencies
-        run: |
-          cd frontend
-          npm ci
+        run: npm ci
 
-      # Stage 3: Build
+      # Stage 3: Quality Gate (빠른 품질 체크)
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Check Prettier formatting
+        run: npm run format:check
+
+      - name: TypeScript type check
+        run: npm run typecheck
+
+      # Stage 4: Build
       - name: Build Next.js app
-        run: |
-          cd frontend
-          npm run build
+        run: npm run build
         env:
           NODE_ENV: production
 
-      # Stage 4: Test
+      # Stage 5: Test
       - name: Run tests
-        run: |
-          cd frontend
-          npm test -- --coverage
+        run: npm test -- --coverage
 
       - name: Upload coverage reports
         uses: codecov/codecov-action@v3
@@ -741,25 +805,14 @@ jobs:
           files: frontend/coverage/lcov.info
           flags: frontend
 
-      # Stage 5: Lint & Format Check
-      - name: Run ESLint
-        run: |
-          cd frontend
-          npm run lint
-
-      - name: Check Prettier formatting
-        run: |
-          cd frontend
-          npm run format:check
-
-      # Stage 6: Upload Artifacts
+      # Stage 6: Upload Artifacts (main 브랜치만, 7일 보관)
       - name: Upload build artifacts
-        if: success()
+        if: success() && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: frontend-build
+          name: frontend-build-${{ github.sha }}
           path: frontend/.next/
-          retention-days: 30
+          retention-days: 7
 
       # Stage 7: Notification
       - name: Notify Discord on failure
@@ -767,15 +820,127 @@ jobs:
         uses: sarisia/actions-status-discord@v1
         with:
           webhook: ${{ secrets.DISCORD_WEBHOOK }}
-          status: ${{ job.status }}
+          status: failure
           title: "Frontend CI Failed"
+          description: "Check: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+```
+
+#### 핵심 설정: AI Server CI
+
+```yaml
+name: AI Server CI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'ai-server/**'
+      - '.github/workflows/ai-server-ci.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'ai-server/**'
+
+# 중복 실행 방지 (PR 수정 시 이전 빌드 취소로 무료 티어 절약)
+concurrency:
+  group: ai-server-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    # working directory 설정으로 cd 반복 제거
+    defaults:
+      run:
+        working-directory: ai-server
+
+    steps:
+      # Stage 1: Code Checkout (PR의 실제 커밋 체크아웃)
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      # Stage 2: Setup Python & Poetry
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Poetry
+        uses: snok/install-poetry@v1
+        with:
+          version: '1.7.1'
+          virtualenvs-create: true
+          virtualenvs-in-project: true
+
+      - name: Load cached venv
+        id: cached-poetry-dependencies
+        uses: actions/cache@v4
+        with:
+          path: ai-server/.venv
+          key: venv-${{ runner.os }}-${{ hashFiles('**/poetry.lock') }}
+
+      - name: Install dependencies
+        if: steps.cached-poetry-dependencies.outputs.cache-hit != 'true'
+        run: poetry install --no-interaction --no-root
+
+      - name: Install project
+        run: poetry install --no-interaction
+
+      # Stage 3: Quality Gate (빠른 품질 체크)
+      - name: Run Ruff (Linter)
+        run: poetry run ruff check .
+
+      - name: Run Black (Format Check)
+        run: poetry run black --check .
+
+      - name: Run MyPy (Type Check)
+        run: poetry run mypy .
+        continue-on-error: true  # 초기 단계에서는 경고만
+
+      # Stage 4: Build (Syntax Check)
+      - name: Python syntax check
+        run: poetry run python -m py_compile app/main.py
+
+      # Stage 5: Test
+      - name: Run tests with coverage
+        run: poetry run pytest --cov=app --cov-report=xml --cov-report=term
+
+      - name: Upload coverage reports
+        uses: codecov/codecov-action@v3
+        with:
+          files: ai-server/coverage.xml
+          flags: ai-server
+
+      # Stage 6: Upload Artifacts (main 브랜치만, 7일 보관)
+      - name: Upload source snapshot
+        if: success() && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-server-snapshot-${{ github.sha }}
+          path: |
+            ai-server/app/
+            ai-server/pyproject.toml
+            ai-server/poetry.lock
+          retention-days: 7
+
+      # Stage 7: Notification
+      - name: Notify Discord on failure
+        if: failure()
+        uses: sarisia/actions-status-discord@v1
+        with:
+          webhook: ${{ secrets.DISCORD_WEBHOOK }}
+          status: failure
+          title: "AI Server CI Failed"
+          description: "Check: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 ```
 
 #### 환경 변수 및 시크릿 관리
 
 **GitHub Secrets 설정 필요 항목**:
-- `DISCORD_WEBHOOK`: 디스코드 웹�훅 URL (알림용)
-- `CODECOV_TOKEN`: (선택) Codecov 토큰 (커버리지 리포트용)
+- `DISCORD_WEBHOOK`: 디스코드 웹훅 URL (알림용)
 
 **설정 방법**:
 1. GitHub Repository → Settings → Secrets and variables → Actions
@@ -786,7 +951,9 @@ jobs:
 ```yaml
 env:
   NODE_ENV: production
-  JAVA_VERSION: '17'
+  JAVA_VERSION: '21'
+  NODE_VERSION: '20'
+  PYTHON_VERSION: '3.11'
 ```
 
 ---
@@ -794,5 +961,3 @@ env:
 ### **Related Documents**
 
 - 👉 **[ADR-001: Big Bang 배포 전략](./ADR-001-Big-Bang.md)**
-- 👉 **[CI Pipeline 설정 가이드](링크)** (구현 후 작성)
-- 👉 **[테스트 작성 가이드](링크)** (필요 시 작성)
