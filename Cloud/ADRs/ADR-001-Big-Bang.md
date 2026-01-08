@@ -464,7 +464,8 @@ Backend: Spring Boot (JVM)
 | **OpenLiteSpeed** | **약 24.87 MB** |
 
 
-**테스트 전(FE, BE, DB)
+**테스트 전(FE, BE, DB)**
+
 <img width="930" height="307" alt="nginxm" src="https://github.com/user-attachments/assets/3027a44f-84cc-44f7-8824-9aa13c80f09d" />
 
 ####웹 서버 도구 비교
