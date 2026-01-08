@@ -65,95 +65,92 @@
 
 ### **3. Decision (우리가 선택한 방향)**
 
-**"GitHub Actions 기반 자동화된 지속적 통합 파이프라인 구축"**
 
-#### CI 도구 선택
-**GitHub Action**
+## 3.1 CI 도구 선정
 
-## CI 도구 선정 기준
-
-1. **개발 워크플로우 연속성**
+1. **[최우선 순위]개발 워크플로우 연속성**
     
     코드 저장소 및 협업 도구와 단절 없이 연동되어, 개발·리뷰·배포 과정이 하나의 일관된 흐름으로 유지될 수 있어야 한다.
 
-2. **운영 효율성**
+2. **[차순위]운영 효율성**
     
     CI 인프라 자체의 구축·운영·유지보수에 소요되는 관리 비용을 최소화하고, 엔지니어링 리소스를 서비스 개발과 아키텍처 개선에 집중할 수 있어야 한다.
     
-3. **구축 속도 및 확장성**
+3. **[후순위]구축 속도 및 확장성**
     
     초기 파이프라인을 신속하게 구성할 수 있으며, 프로젝트 규모 확장 시에도 유연하게 기능을 추가·확장할 수 있어야 한다.
 
-4. **보안성 및 자격 증명 관리 방식**
+4. **[보조순위]보안성 및 자격 증명 관리 방식**
     
     고정된 클라우드 자격 증명 노출 위험을 최소화하고,보안적인 사고 가능성을 구조적으로 줄일 수 있어야 한다.
 
 
-## CI 도구 서비스의 주요 특징
+## 3.2 CI 도구 서비스의 주요 특징
 
 
-구분 | GitHub Actions | Jenkins | GitLab CI/CD
--- | -- | -- | --
-운영 방식 | Managed (완전 관리형) | Self-hosted (직접 구축) | 사용자 관리 또는 Managed
-인프라 공수 | Serverless 형태 | 서버 유지보수 필수 | 설치 및 관리 필요
-인증 보안 | OIDC (ID 기반 임시 권한) | Secret Key (고정 키 관리) | 환경 변수 기반
-GitHub 통합 | 네이티브 (PR/이벤트 연동) | 별도 플러그인 연동 필요 | 저장소 이전 필수 
-리소스 비용 | 사용량 기반 (서버 불필요) | 상시 인스턴스 비용 발생 | 인스턴스 혹은 플랜 비용
+
+구분 | GitHub Actions | Jenkins | GitLab CI/CD | CircleCI
+-- | -- | -- | -- | --
+운영 방식 | Managed (완전 관리형) | Self-hosted (직접 구축) | Managed 또는 Self-hosted | Managed (SaaS)
+인프라 공수 | Serverless 형태 | 서버 유지보수 필수 | 설치 및 관리 필요 | Serverless 형태
+인증 보안 | OIDC (ID 기반 임시 권한) | Secret Key (고정 키 관리) | 환경 변수 기반  | OIDC 및 Context 지원
+GitHub 통합 | 네이티브 (PR/이벤트) | 별도 플러그인 필요 | 저장소 이전 필수 | 외부 연동 (App/Webhook)
+리소스 비용 | 사용량 기반 (서버 불필요) | 상시 인스턴스 비용 | 플랜 혹은 인스턴스 비용 | 크레딧 기반 사용량 결제
 
 
-## github action을 사용했을 때 얻을 수 있는 점들
+<!-- notionvc: 31e42cdf-f85b-48e4-ba91-b187f8465a16 -->
 
-- **인프라 운영 부담 제거:**
-  - GitHub Actions는 별도의 CI 서버를 직접 구축·운영해야 하는 Jenkins와 달리 관리형(Serverless) CI 환경을 제공한다.
-  - 지금 단일 인스턴스로 빅뱅 배포를 하고 있기 때문에 메모리 관리가 타이트한 상황에서 많은 메모리 용량을 차지 하는 jenkins까지 서버로 띄운다면은 운영의 어려움을 겪을 수 있다. 
-  - 표 [jenkins 메모리 사용량]
-
-| 상태 | 최소 권장 | 비고 |
-| --- | --- | --- |
-| 유휴 상태 (Idle) | 약 512MB ~ 1GB | JVM 기본 할당량 및 플러그인 로드용 |
-| 빌드 실행 시 (Active) | 1.5GB ~ 2GB | Next.js 빌드, Gradle/Maven 빌드 시 급증 |
+## 3.3 개발 워크플로우(Github) 연속성
 
 
-  - CI 서버 운영, OS 업데이트, 플러그인 관리가 필수적인 Jenkins 대비 인프라 관리 포인트를 제거함으로써 엔지니어링 리소스를 아키텍처 개선과 서비스 안정화에 집중할 수 있다.
+도구 | 연속성 수준 | 주요 특징 및 한계 (GitHub 환경 기준)
+-- | -- | --
+GitHub Actions | 최상  | 컨텍스트 스위칭 제로. 별도 로그인이나 외부 사이트 이동 없이 PR 페이지 내에서 빌드 결과 확인, 로그 분석, 재실행이 모두 가능함. GitHub의 모든 이벤트(Issue, Release 등)와 즉각 연동됨.
+Jenkins | 낮음  | 도구 간 단절 발생. 빌드 상태 확인을 위해 Jenkins 서버(외부 UI)에 접속해야 함. Webhook 연동이 필수이며, 설정이 어긋날 경우 GitHub과 상태 동기화가 깨지는 경우가 잦음.
+GitLab CI/CD | 최하  | 환경 이관 필수. GitHub 저장소를 미러링하거나 GitLab으로 완전히 옮겨야 최상의 경험 가능. GitHub과 연동해서 쓰려면 두 플랫폼의 인터페이스를 오가야 하므로 연속성이 크게 저해됨.
+CircleCI | 보통  | 준수한 연동성. 외부 서비스임에도 GitHub App 연동이 잘 되어 있어 PR 피드백 속도가 빠름. 하지만 상세 로그 확인이나 세부 설정을 위해선 결국 CircleCI 전용 대시보드로 이동해야 함.
 
-- **개발 흐름과의 자연스러운 통합:**
-  - PR(Pull Request) 기반 개발 흐름에서는 GitHub Actions가 GitHub 저장소와 결합되어 있다
-  - Jenkins는 외부 CI 대시보드를 병행해야 하고, GitLab CI/CD는 GitLab 중심 워크플로우에 최적화되어 있어 현재 GitHub 기반 개발 프로세스에서는 GitHub Actions가 가장 자연스럽다.
+### GitHub Actions
 
+- GitHub Actions는 GitHub에 네이티브로 통합된 CI 도구로,  
+  Pull Request 화면 내부에서 빌드 상태 확인, 로그 조회, 재실행이 모두 가능하다.
+- 코드 작성 → PR 생성 → CI 결과 확인 → 리뷰 진행의 전 과정이  단일 UI(GitHub) 안에서 완결되며, 도구 전환(Context Switching)이 발생하지 않는다.
 
-- **보안 모델의 구조적 우위:**
-  - CI 서버에 클라우드 자격 증명을 저장해야 하는 Jenkins 환경과 비교했을 때, GitHub Actions는 OIDC 기반 임시 토큰 인증을 기본 지원한다.
-  - 이를 통해 고정된 Access Key 관리 없이도 안전한 클라우드 접근이 가능하며,서버 침해 시 자격 증명이 함께 노출될 수 있는 구조적 위험을 제거한다.
+- **설정 특성:**
+  - 빌드 실패 시 PR 타임라인 내에 즉시 실패 상태 표시
+  - 별도 사이트 이동 없이 로그를 바로 열람 가능
 
-## github action을 사용했을 때 한계와 리스크 및 대응
-- **소스 코드 저장소 종속성:**
-  - 한계 및 리스크 : GitHub Actions는 GitHub 저장소에 종속되어 있으며, SCM을 GitLab 등으로 이전할 경우 기존 CI 파이프라인을 재사용할 수 없다.
-  - 다른 도구 사용의 이점 : Jenkins는 GitHub, GitLab, Bitbucket, SVN 등 다양한 SCM을 하나의 CI로 통합할 수 있다.
-  - 대응 전략 : 본 프로젝트는 GitHub 기반 단일 저장소 운영을 전제로 하므로 SCM 종속성은 수용 가능한 한계로 판단하였다.
+- **공식 문서 확인**
+  - [About status checks - GitHub Docs](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/about-status-checks)
 
-- **폐쇄망 및 에어갭 환경 대응:**
-  - 한계 및 리스크 : GitHub Actions는 Control Plane이 GitHub 클라우드에 존재하므로 완전 폐쇄망 환경에서는 사용이 불가능하다.
-  - 다른 도구 사용의 이점 : Jenkins/GitLab CI는 인터넷이 차단된 환경에서도 운영이 가능하다.
-  - 대응 전략 : 본 프로젝트는 퍼블릭 클라우드 환경을 전제로 하므로 폐쇄망 미지원은 고려 대상에서 제외하였다.
+### Jenkins
 
-- **파이프라인 로직 표현력:**
-  - 한계 및 리스크 : YAML 기반 파이프라인은 복잡한 조건 분기나 동적 로직 구현에 한계가 있다.
-  - 다른 도구 사용의 이점 : Jenkins는 Groovy 기반으로 복잡한 파이프라인 로직을 코드 수준에서 제어할 수 있다.
-  - 대응 전략 : 본 프로젝트의 CI 흐름은 단순한 빌드·테스트·배포 구조이므로 YAML 기반 GitHub Actions로 충분하다고 판단하였다.
+- Jenkins를 GitHub와 연동하기 위해서는 GitHub와 Jenkins 양쪽에서 별도의 설정이 필요하다.
+- 연동은 가능하나, 빌드 상세 로그 확인 및 재실행을 위해서는 **Jenkins 전용 UI로 이동**해야 한다.또한 플러그인 상태나 Webhook 설정에 따라 GitHub과의 상태 동기화가 불안정해질 수 있는 구조다.
 
-- **서비스 가용성 의존도:**
-  - 한계 및 리스크 : GitHub Actions는 GitHub 플랫폼에 종속된 SaaS CI 도구로, GitHub 자체 장애 발생 시 CI/CD 파이프라인 전체가 중단되어 긴급 배포가 불가능한 리스크가 존재한다.
-  - 다른 도구 사용의 이점 : Jenkins 및 GitLab CI는 자체 인프라(On-premise 또는 클라우드)에 CI 서버를 직접 운영할 수 있어, 외부 플랫폼 장애와 무관하게 배포 파이프라인의 가용성을 독립적으로 유지할 수 있다.
-  - 대응 전략 : 본 프로젝트에서는 GitHub Actions 장애 상황을 대비하여,CI/CD 파이프라인을 우회해 운영 서버에 직접 배포할 수 있는
-긴급 수동 배포 가이드 및 스크립트를 별도로 관리한다. 이를 통해 CI 도구 장애 시에도 서비스 복구가 가능하도록 한다.
+- **설정 특성:**
+    - GitHub Webhook의 Payload URL에 Jenkins 서버 주소를 직접 입력
+    - Jenkins 측에 GitHub Plugin 설치 및 유지 필요
+- **공식 문서 확인:**
+    - [Jenkins GitHub Plugin Documentation](https://plugins.jenkins.io/github/)
 
-## github action채택 최종 근거
-- 리소스 최적화: 현재 운영 서버의 메모리 제약 상황에서 Jenkins와 같은 무거운 자가 관리형(Self-hosted) CI 도구는 서비스 안정성을 저해하는 리스크가 됩니다.
-- 보안 및 신뢰성: OIDC 기반 인증을 통해 Access Key 노출 위험을 원천 차단함으로써, 보안 운영 부담 없이 안전한 배포 환경을 구축할 수 있습니다.
-- 성장성: 추후 프로젝트 규모가 커지더라도 GitHub Actions의 다양한 Marketplace 액션과 확장 기능을 통해 유연하게 대응 가능하며, 관리 포인트가 늘어나지 않는다는 점이 가장 큰 이점입니다.
+### GitLab CI/CD
+- GitHub 저장소를 유지한 채 GitLab CI/CD를 사용하려면 외부 저장소 연동을 위한 미러링 설정이 필요하다.
+- CI 실행은 가능하지만,소스 관리(GitHub)와 CI 관리(GitLab)가 명확히 분리된 이중 구조가 된다. GitHub 중심의 개발 흐름에서는 워크플로우 연속성이 자연스럽게 깨질 수 있다.
+- **설정 특성:**
+    - GitHub Personal Access Token(PAT)을 GitLab에 등록해야 함
+    - GitHub → GitLab로 소스가 복제되는 미러링 상태가 별도로 표시됨
+- **공식 문서 확인:**
+    - [GitLab CI/CD for external repositories](https://docs.gitlab.com/ee/ci/ci_cd_for_external_repos/)
 
-**우리 팀의 현재 기술 부채를 최소화하고 개발 본연의 업무에 집중하기 위해 GitHub Actions를 표준 CI 도구로 채택했다.**
-
+### CircleCI
+- CircleCI는 GitHub App 기반으로 비교적 간단한 연동을 제공한다.
+- **설정 특성:**
+    - GitHub OAuth 로그인 후, 저장소를 ‘Follow’해야 파이프라인 생성
+    - PR 상태 요약은 GitHub에서 확인 가능
+    - 상세 빌드 로그 및 설정 변경 시 대시보드로 이동 필요
+- **공식 문서 확인:**
+    - [CircleCI GitHub App integration guide](https://www.google.com/search?q=https://circleci.com/docs/github-apps/)
 
 #### CI 파이프라인 트리거 조건
 - **main 브랜치** push 시: 전체 빌드 + 테스트 + 정적 분석 + 산출물 저장
