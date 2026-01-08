@@ -219,68 +219,127 @@ GitHub Actions는 별도의 CI 인프라 구축·운영 없이도 안정적인 �
 
 ```mermaid
 graph TB
-    A[Developer Push/PR] --> B{Trigger Condition}
-    B -->|main branch| C[Full Pipeline]
-    B -->|PR to main| C
-    B -->|feature branch| D[Light Pipeline]
+  A[Developer Push/PR] --> B{Trigger Condition}
 
-    C --> E[Code Checkout]
-    E --> F[Setup Environment]
-    F --> G1[Backend Build]
-    F --> G2[Frontend Build]
+  B -->|feature branch| D
+  B -->|PR to main| C
+  B -->|main branch| C
 
-    G1 --> H1[Backend Test]
-    G2 --> H2[Frontend Test]
+  %% --------------------------
+  %% Full Pipeline (Initial Big Bang)
+  %% --------------------------
+  subgraph C[Full Pipeline - Initial Big Bang]
+    direction TB
 
-    H1 --> I1[Backend Static Analysis]
-    H2 --> I2[Frontend Lint/Format]
+    C1[Stage 1 - Code Checkout] --> C2[Stage 2 - Dependency Installation]
+    C2 --> C3[Stage 3 - Quality Gate]
 
-    I1 --> J1[Upload Backend JAR]
-    I2 --> J2[Upload Frontend Build]
+    %% Build runs after quality gate
+    C3 --> P{Stage 4 - Build in parallel}
+    P --> C4B[Backend Build - Gradle build -x test]
+    P --> C4F[Frontend Build - npm run build]
 
-    J1 --> K{All Success?}
-    J2 --> K
+    %% Tests run after both builds
+    C4B --> T{Stage 5 - Test in parallel}
+    C4F --> T
+    T --> C5B[Backend Unit Tests + Coverage]
+    T --> C5F[Frontend Unit Tests + Coverage]
 
-    K -->|Yes| L[Success Notification]
-    K -->|No| M[Failure Notification]
+    %% Artifacts after tests
+    C5B --> C6[Stage 6 - Artifact Storage]
+    C5F --> C6
 
-    style A fill:#e1f5ff
-    style K fill:#fff4e6
-    style L fill:#d4edda
-    style M fill:#f8d7da
+    C6 --> C7[Stage 7 - Notification - Discord]
+  end
+
+  %% --------------------------
+  %% Light Pipeline (Feature - Fast)
+  %% --------------------------
+  subgraph D[Light Pipeline - Fast]
+    direction TB
+
+    D1[Stage 1 - Code Checkout] --> D2[Stage 2 - Dependency Installation]
+    D2 --> D3[Stage 3 - Quality Gate]
+    D3 --> D4[Stage 4 - Build]
+    D4 --> D5[Stage 5 - Test]
+    D5 --> D6[Stage 7 - Notification - Discord]
+  end
+
+  %% --------------------------
+  %% Future Expansion (Optional)
+  %% --------------------------
+  subgraph F[Future Expansion - Optional]
+    direction TB
+    F1[Parallelize: quality gate and builds]
+    F2[Add code quality analysis - Sonar]
+    F3[Add security scans - SAST and SCA strong]
+    F4[Add artifact promotion - deploy from stored artifacts]
+  end
+
+  C7 -.-> F1
+
+  style A fill:#e1f5ff
+  style B fill:#fff4e6
+  style C fill:#e6f7ff,stroke:#339af0,stroke-width:1px
+  style D fill:#f4fce3,stroke:#74b816,stroke-width:1px
+  style F fill:#f1f3f5,stroke:#868e96,stroke-width:1px
 ```
 
 #### 파이프라인 단계 (Stages)
 
 ```
-1. Code Checkout (코드 체크아웃)
-   ↓
-2. Dependency Installation (의존성 설치)
-   ↓
-3. Build (빌드) - Backend & Frontend 병렬 실행
-   ↓
-4. Test (테스트) - 단위 테스트 + 커버리지
-   ↓
-5. Static Analysis (정적 분석) - Lint, Checkstyle
-   ↓
-6. Artifact Storage (산출물 저장) - JAR, .next/
-   ↓
-7. Notification (알림) - 디스코드
+	1. Code Checkout (코드 체크아웃)
+      ↓
+  2. Dependency Installation (의존성 설치)
+      ↓
+  3. Quality Gate (빠른 품질 체크) - ESLint, Prettier check, Checkstyle, Typecheck optional
+      ↓
+  4. Build (빌드) - Backend & Frontend 병렬 실행
+      ↓
+  5. Test (테스트) - 단위 테스트 + 커버리지
+      ↓
+  6. Artifact Storage (산출물 저장) - Backend JAR, Frontend .next/
+      ↓
+  7. Notification (알림) - 디스코드
 ```
 
 #### 각 단계별 세부 사항
 
 **Stage 1: Code Checkout**
 - Git 레포지토리에서 최신 코드 체크아웃
-- 서브모듈이 있을 경우 함께 체크아웃
+- PR 빌드일 경우 PR 소스 브랜치 기준으로 체크아웃
+- 
 
 **Stage 2: Dependency Installation**
-- Backend: Gradle 의존성 설치 (`./gradlew build --no-daemon`)
+- Backend: Gradle 의존성 설치
+	( `./gradlew --no-daemon dependencies` ), 가벼운 확인용, 다운로드가 완전히 보장되진 않을 수 있음
 - Frontend: npm 의존성 설치 (`npm ci`)
 - 캐싱 전략:
   - Gradle 캐시: `~/.gradle/caches`, `~/.gradle/wrapper`
   - npm 캐시: `~/.npm`
-  - 예상 빌드 시간 단축: 30~40%
+  - lockfile 기반 캐시 키 사용:
+    - Backend: `**/*.gradle*, gradle-wrapper.properties`
+    - Frontend: `package-lock.json`
+  - 예상 빌드 시간 단축: 20~40%
+
+Stage 3: Quality Gate (빠른 품질 체크)
+- 목적: “빌드/테스트 전에 빨리 실패시키기”로 CI 낭비 최소화
+- Backend
+	- Checkstyle
+	- 명령어 예시: `./gradlew checkstyleMain checkstyleTest --no-daemon`
+
+-	Frontend
+	- ESLint
+	  - 명령어 예시: npm run lint
+	-	Prettier 검사(수정 금지)
+	  -	명령어 예시: `npm run format:check`
+	-	TypeScript 타입체크(빌드 전에 명시적으로 돌리고 싶을 때)
+	-	명령어 예시: `npm run typecheck`
+- 실패 조건: 하나라도 실패 시 파이프라인 중단
+- 로컬 정책(권장)
+	-	포맷/기본 린트는 pre-commit에서 자동 수정
+	-	CI에서는 “검사만” 수행
+
 
 **Stage 3: Build**
 - **Backend**: Spring Boot 애플리케이션 빌드
@@ -289,42 +348,47 @@ graph TB
   - 산출물: `build/libs/*.jar`
 - **Frontend**: Next.js 애플리케이션 빌드
   - 명령어: `npm run build`
-  - 빌드 성공 조건: TypeScript 타입 에러 없음
+  - 빌드 성공 조건: 빌드 실패 없음(타입/번들 오류 포함)
   - 산출물: `.next/` 디렉토리
 
-**Stage 4: Test**
+**Stage 5: Test(단위 테스트 + 커버리지)**
 - **단위 테스트 (Unit Test)**:
-  - Backend: `./gradlew test` (JUnit 5)
+  - Backend: `./gradlew test --no-daemon` (JUnit 5)
   - Frontend: `npm test` (Jest)
-- **통합 테스트 (Integration Test)**: Phase 2에서 추가 예정
+- **통합 테스트 (Integration Test)**: 초기 빅뱅 단계에서는 mvp이후 단계에서 추가 예정
 - **테스트 커버리지 목표**:
   - MVP 단계: 40% 이상 (점진적 증가)
   - 장기 목표: 60% 이상
 - **실패 조건**: 하나라도 테스트 실패 시 파이프라인 중단
 - **테스트 결과 리포트**: GitHub Actions Summary에 표시
 
-**Stage 5: Static Analysis (정적 분석)**
-- **코드 스타일 검사**:
-  - Backend: Checkstyle (Google Java Style Guide 기반)
-  - Frontend: ESLint + Prettier
-- **코드 품질 분석**: Phase 3에서 추가 예정 (SonarQube 검토 중)
-- **보안 취약점 스캔**: Phase 3에서 추가 예정 (Snyk 또는 OWASP Dependency Check)
 
-**Stage 6: Artifact Storage**
-- 빌드 산출물 저장
-  - Backend JAR: GitHub Actions Artifacts
-  - Frontend 빌드: GitHub Actions Artifacts
-- 보관 기간: 30일 (GitHub Actions 기본값)
-- 용도: CD 파이프라인 구축 시 활용 (ADR-003)
+**Stage 6: Artifact Storage (산출물 저장)**
+- 저장 대상
+	-	Backend JAR: build/libs/*.jar
+	-	Frontend 빌드 결과: .next/
+- 저장 위치
+	-	GitHub Actions Artifacts
+-	보관 기간
+	-	main 브랜치: 기본 30일(필요 시 조정)
+  - feature 브랜치: 기본 3일(필요 시 조정)
+-	용도
+	-	초기: 배포 실패 시 원인 분석/재현
+	-	이후: CD 파이프라인에서 동일 산출물로 배포
+  - 최근 N개의 성공 빌드 산출물을 보관(기본 2개)
+  - 산출물에 커밋 해시/빌드 번호 메타데이터 포함
+  - 목적: 배포 실패 시 ‘직전 성공 산출물’로 복구 가능하도록 제공
 
-**Stage 7: Notification**
+**Stage 7: Notification (알림)**
 - 빌드 성공/실패 알림
-- 알림 채널: 디스코드 (팀 개발 채널)
-- 알림 내용:
-  - 빌드 상태 (Success/Failure)
-  - 커밋 정보 (작성자, 메시지)
-  - 실패 시 로그 링크
-  - 소요 시간
+- 알림 채널: 디스코드(팀 개발 채널)
+- 알림 내용
+	- 상태: Success/Failure
+	-	대상: 브랜치/PR 번호(가능하면)
+	-	커밋 정보: 작성자, 커밋 메시지, 커밋 해시
+	-	실패 단계: 어느 Stage에서 실패했는지
+	-	로그/런 링크: GitHub Actions Run 링크
+	-	소요 시간: 총 실행 시간 및 주요 구간(가능하면)
 
 ---
 
