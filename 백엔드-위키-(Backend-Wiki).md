@@ -26,94 +26,114 @@
 ## 컨벤션 룰
 
 ### 1. 코드 스타일 가이드
-> 예시 <br>
-1. EditorConfig 설정
+1) EditorConfig 설정
 
 설정 항목 | 값 | 설명
 -- | -- | --
-charset | utf-8 | 
-end_of_line | lf | 
-indent_style | space | 
-insert_final_newline | true | 
-trim_trailing_whitespace | true | 
-max_line_length | 120 | 
+charset | utf-8 | 파일 인코딩
+end_of_line | lf | OS 상관없이 LF 통일
+indent_size | 4 | Java 기본 4칸
+continuation_indent_size | 8 | 줄바꿈 이어쓰기 들여쓰기
+insert_final_newline | true | 파일 끝 줄바꿈 강제
+trim_trailing_whitespace | true | 라인 끝 공백 제거
+max_line_length | 120 | 한 줄 최대 길이
+<br>
+
+2) 기본 코드 룰
+
+- 들여쓰기: 4 spaces
+- 최대 라인 길이: 120
+- 제어문(if/for/while): 중괄호 {} 생략 금지
+- DI: 생성자 주입 사용 (@RequiredArgsConstructor + final)
+- 로깅: log.info/debug/error 사용, System.out.println 금지
 
 ### 2. CheckStyle 설정
-> 예시 <br>
 
 항목 | 규칙
 -- | --
-클래스명 | 
-변수명 및 메서드명 | 
-상수명 | 
-패키지명 | 
-탭 사용 | 
-줄 바꿈 | 
-최대 라인 길이 | 
-제어문 블록 {} | 
-연산자 배치 | 
-import 순서 | 
-주석 스타일 | 
+클래스명 | PascalCase (예: UserService, AuthController)
+인터페이스명 | PascalCase, 접두어 I 금지
+테스트 클래스명 | {Target}Test
+변수명/메서드명 | camelCase (예: findByEmail, userId)
+Boolean 변수명 | isXxx / hasXxx / canXxx 권장
+상수명 | UPPER_SNAKE_CASE (예: MAX_RETRY_COUNT)
+패키지명 | 소문자만, 단어 구분은 . (예: com.team.app.user.api)
+줄 바꿈 | 메서드/클래스 사이 1줄 공백 권장
+최대 라인 길이 | 120
+제어문 블록 {} | 항상 사용 (한 줄 if 금지)
+연산자 배치 | 연산자는 줄 끝에 두지 않음(가독성 우선)
+주석 스타일 | “무엇”보다 “왜”를 설명
+예외 처리 | 의미 없는 catch (Exception) 지양
+로깅 | 개인정보/토큰/비밀번호 로깅 금지
+Lombok | @Data 지양(특히 Entity/Domain), 필요한 조합만 사용
 
 ### 3. 커밋 메시지 컨벤션
-> 예시 
-<br>
+커밋 메시지는 type: 제목 (#이슈번호) 형식을 따릅니다.
 
-** 커밋 메시지는 type: message 형식을 따르며, 아래의 규칙을 따릅니다. **  
+1) 제목 규칙
+- 제목 끝에 마침표(.) 금지
+- 제목은 최소 5자 이상
+- 전체 헤더(첫 줄)는 72자 이하 권장
+- 가능하면 동사로 시작 (추가/수정/개선/삭제/리팩터 등)
 
-**제목 규칙**
-
-- 제목은 다음 대소문자 스타일 중 하나를 따라야 합니다:
-    - sentence-case
-    - start-case
-    - pascal-case
-    - upper-case
-    - lower-case
-- 제목 끝에 마침표(.)를 사용하지 않습니다.
-- 제목은 최소 5자 이상이어야 합니다.
-- 전체 헤더는 72자를 초과하지 않아야 합니다.
+2) 타입 정의
 
 타입 | 설명
 -- | --
-build | 
-chore | 
-content | 
-docs | 
-feat | 
-fix | 
-refactor | 
-style | 
-test | 
-deploy | 
+feat | 기능 추가 (API/비즈니스 로직/도메인 기능)
+fix | 버그 수정
+refactor | 리팩토링(기능 동일, 구조 개선)
+test | 테스트 추가/수정
+docs | 문서 수정(README/노션/주석)
+style | 포맷/컨벤션 수정(로직 변경 없음)
+chore | 설정/빌드/의존성/잡무(gradle, yml 등)
+build | 빌드 관련 변경(CI, packaging 등)
+deploy | 배포 관련 변경(Docker, infra 스크립트 등)
+content | 시드/리소스 파일 변경(선택)
 
-#### 커밋 메시지 형식
-<pre><code>type: 제목 (#이슈번호)
 
-본문 (선택 사항)
+3) 커밋 메시지 형식
+```text
+type: 제목 (#이슈번호)
 
-</code></pre>
+본문 (선택)
+- 변경 이유/배경
+- 주요 변경점
+- 주의 사항(마이그레이션/호환성)
+```
 
-예시
-<pre><code>feat: 기능 요약 (#이슈번호)
+4) 커밋 예시
+```text
+feat: 카카오 로그인 콜백 처리 추가 (#123)
 
-기능에 대한 간단한 설명 추가
+- OAuth2 성공 핸들러 구현
+- refresh token을 HttpOnly 쿠키로 설정
+- access token 발급 로직 추가
+```
+```text
+fix: 토큰 재발급 시 만료 시간 계산 오류 수정 (#128)
 
-</code></pre>
+- refresh token 만료 시간 계산 로직 수정
+- 만료 임박 케이스 테스트 추가
+```
+```text
+refactor: 게시글 조회 서비스 책임 분리 (#210)
 
-### 4. 추가 규칙
-> 예시 <br>
-<ul>
-<li>PR 제목은 커밋 메시지와 동일한 형식을 유지합니다.</li>
-<li>한 번의 PR은 하나의 목적을 가져야 합니다.</li>
-<li>코드 리뷰를 거친 후 병합을 수행합니다.</li>
-</ul>
-<p>이 컨벤션을 준수하여 팀의 코드 품질을 유지하고 원활한 협업을 진행합시다!</p>
-<!-- notionvc: template-id-placeholder -->
+- 조회/조회수 증가 로직 분리
+- 트랜잭션 범위 조정
+- 메서드/클래스 네이밍 정리
+```
+```text
+chore: Checkstyle 및 EditorConfig 설정 적용 (#12)
 
-<br />
-
-## 트러블 슈팅
-- [1. 트러블 슈팅 제목](링크)
+- 라인 길이 120 적용
+- import 정렬 규칙 추가
+- 탭 사용 금지 규칙 반영
+```
+4. 추가 규칙
+- PR 제목은 커밋 메시지와 동일한 형식을 유지합니다.
+- 한 번의 PR은 하나의 목적을 가져야 합니다. (기능 + 리팩토링 + 포맷 섞지 않기)
+- main 브랜치 직접 푸시 금지(브랜치 전략: feature/, fix/, refactor/ 권장)
 
 <br />
 
