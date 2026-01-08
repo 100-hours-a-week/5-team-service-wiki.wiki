@@ -112,53 +112,89 @@ CircleCI | 준수한 연동성. 외부 서비스임에도 GitHub App 연동이 �
 
 ### GitHub Actions
 
-- GitHub Actions는 GitHub에 네이티브로 통합된 CI 도구로,  
-  Pull Request 화면 내부에서 빌드 상태 확인, 로그 조회, 재실행이 모두 가능하다.
-- 코드 작성 → PR 생성 → CI 결과 확인 → 리뷰 진행의 전 과정이  단일 UI(GitHub) 안에서 완결되며, 도구 전환(Context Switching)이 발생하지 않는다.
+GitHub Actions는 GitHub에 네이티브로 통합된 CI 도구로,
 
-- **설정 특성:**
-  - 빌드 실패 시 PR 타임라인 내에 즉시 실패 상태 표시
-  - 별도 사이트 이동 없이 로그를 바로 열람 가능
+Pull Request 화면 내부에서 빌드 상태 확인, 로그 조회, 재실행이 모두 가능하다.
 
-- **출처:**
-  - [About status checks - GitHub Docs](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/about-status-checks)
+코드 작성 → PR 생성 → CI 결과 확인 → 리뷰 진행의 전 과정이
+
+단일 UI(GitHub) 내에서 완결되며, 별도의 도구 전환이 발생하지 않는다.
+
+**특징**
+
+- 빌드 실패 시 PR 타임라인 내에 즉시 실패 상태 표시
+- 외부 사이트 이동 없이 빌드 로그 확인 가능
+
+**출처**
+
+- [[About status checks - GitHub Docs](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/about-status-checks)](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/about-status-checks)
+
+---
 
 ### Jenkins
 
-- Jenkins를 GitHub와 연동하기 위해서는 GitHub와 Jenkins 양쪽에서 별도의 설정이 필요하다.
-- 연동은 가능하나, 빌드 상세 로그 확인 및 재실행을 위해서는 **Jenkins 전용 UI로 이동**해야 한다.또한 플러그인 상태나 Webhook 설정에 따라 GitHub과의 상태 동기화가 불안정해질 수 있는 구조다.
+Jenkins는 GitHub와 연동하여 사용할 수 있으나,
 
-- **설정 특성:**
-    - GitHub Webhook의 Payload URL에 Jenkins 서버 주소를 직접 입력
-    - Jenkins 측에 GitHub Plugin 설치 및 유지 필요
-- **출처:**
-    - [Jenkins GitHub Plugin Documentation](https://plugins.jenkins.io/github/)
+GitHub와 Jenkins 양쪽에서 별도의 설정이 필요하다.
+
+빌드 상세 로그 확인 및 재실행을 위해서는 Jenkins 전용 UI로 이동해야 하며,
+
+Webhook 및 플러그인 설정 상태에 따라 연동 안정성이 영향을 받을 수 있다.
+
+**특징**
+
+- GitHub Webhook에 Jenkins 서버 주소 직접 등록
+- Jenkins GitHub Plugin 설치 및 유지 필요
+
+**출처**
+
+- [[Jenkins GitHub Plugin Documentation](https://plugins.jenkins.io/github/)](https://plugins.jenkins.io/github/)
+
+---
 
 ### GitLab CI/CD
-- GitHub 저장소를 유지한 채 GitLab CI/CD를 사용하려면 외부 저장소 연동을 위한 미러링 설정이 필요하다.
-- CI 실행은 가능하지만,소스 관리(GitHub)와 CI 관리(GitLab)가 명확히 분리된 이중 구조가 된다. GitHub 중심의 개발 흐름에서는 워크플로우 연속성이 자연스럽게 깨질 수 있다.
-- **설정 특성:**
-    - GitHub Personal Access Token(PAT)을 GitLab에 등록해야 함
-    - GitHub → GitLab로 소스가 복제되는 미러링 상태가 별도로 표시됨
-- **출처:**
-    - [GitLab CI/CD for external repositories](https://docs.gitlab.com/ee/ci/ci_cd_for_external_repos/)
+
+GitHub 저장소를 유지한 채 GitLab CI/CD를 사용하려면
+
+외부 저장소 연동을 위한 미러링 설정이 필요하다.
+
+CI 실행은 가능하지만, 소스 관리(GitHub)와 CI 관리(GitLab)가 분리된 구조로 운영된다.
+
+**특징**
+
+- GitHub Personal Access Token(PAT) 등록 필요
+- GitHub → GitLab 미러링 상태 관리 필요
+
+**출처**
+
+- [[GitLab Docs – CI/CD for external repositories](https://docs.gitlab.com/ee/ci/ci_cd_for_external_repos/)](https://docs.gitlab.com/ee/ci/ci_cd_for_external_repos/)
+
+---
 
 ### CircleCI
-- CircleCI는 GitHub App 기반으로 비교적 간단한 연동을 제공한다.
-- GitHub 연동 품질은 준수하지만,상세 분석이나 디버깅 단계에서는 외부 대시보드로의 이동이 불가피하다
-- **설정 특성:**
-    - GitHub OAuth 로그인 후, 저장소를 ‘Follow’해야 파이프라인 생성
-    - PR 상태 요약은 GitHub에서 확인 가능
-    - 상세 빌드 로그 및 설정 변경 시 대시보드로 이동 필요
-- **출처:**
-    - [CircleCI GitHub App integration guide](https://www.google.com/search?q=https://circleci.com/docs/github-apps/)
 
-GitHub를 중심으로 개발·리뷰가 이루어지는 현재 환경에서는, CI 도구가 해당 워크플로우를 끊지 않고 자연스럽게 이어주는지가 핵심 판단 기준이 된다.
-GitHub Actions는 PR 화면 내부에서 빌드 결과 확인, 로그 조회, 재실행까지 모두 가능해 개발 흐름이 단일 UI 내에서 완결된다.
-Jenkins와 CircleCI는 연동은 가능하지만, 빌드 상세 확인이나 설정 변경 시 외부 UI로 이동해야 해 워크플로우 단절이 발생한다.
-GitLab CI/CD는 GitHub 저장소를 유지할 경우 미러링이 필수로 요구되어 개발·CI 환경이 이중화된다.
-종합적으로, 개발 워크플로우 연속성 기준에서는 GitHub Actions가 가장 적합한 선택지로 판단된다.
+CircleCI는 GitHub App 기반 연동을 제공하여 초기 연결은 비교적 간단하다.
 
+PR 상태 요약은 GitHub에서 확인할 수 있으나,
+
+상세 로그 분석이나 설정 변경을 위해서는 CircleCI 대시보드로 이동해야 한다.
+
+**특징**
+
+- GitHub OAuth 로그인 후 저장소 Follow 필요
+- 상세 빌드 로그 확인 시 외부 대시보드 이동 필요
+
+**출처**
+
+- [[CircleCI Docs – GitHub App integration guide](https://www.google.com/search?q=https://circleci.com/docs/github-apps/)](https://www.google.com/search?q=https://circleci.com/docs/github-apps/)
+
+---
+
+### 종합 판단
+
+GitHub를 중심으로 개발·리뷰가 이루어지는 현재 환경에서는,CI 도구가 해당 워크플로우를 끊지 않고 자연스럽게 이어주는지가 핵심 판단 기준이 된다.GitHub Actions는 PR 화면 내부에서 빌드 확인부터 로그 분석까지 가능해개발 흐름이 단일 UI 내에서 완결된다.
+반면 Jenkins와 CircleCI는 외부 UI 이동이 필요하며,GitLab CI/CD는 미러링 기반의 이중 관리 구조가 요구된다.
+따라서 개발 워크플로우 연속성 측면에서는 GitHub Actions가 가장 적합한 선택지로 판단된다.
 ## 3.4 운영 효율성
 
 ### GitHub Actions
