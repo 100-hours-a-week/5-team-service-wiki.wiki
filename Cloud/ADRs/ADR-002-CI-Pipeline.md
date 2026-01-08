@@ -841,7 +841,7 @@ on:
     paths:
       - 'ai-server/**'
 
-# 중복 실행 방지 (PR 수정 시 이전 빌드 취소로 무료 티어 절약)
+# 중복 실행 방지
 concurrency:
   group: ai-server-ci-${{ github.ref }}
   cancel-in-progress: true
