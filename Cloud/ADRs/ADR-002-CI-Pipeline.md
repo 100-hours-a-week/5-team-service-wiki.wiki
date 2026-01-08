@@ -203,6 +203,27 @@ GitHub를 중심으로 개발·리뷰가 이루어지는 현재 환경에서는,
 - Runner(빌드 머신)의 OS 업데이트, 보안 패치, 성능 튜닝을 GitHub이 전담함.
 - 별도의 계정 관리나 서버 접속 권한 설정 없이 기존 GitHub Org 권한을 그대로 계승함.
 - `actions/setup-java` 등 공식 액션을 통해 복잡한 설치 스크립트 작성을 생략함.
+
+**요금제별 비공개 저장소(Private) 제공량**
+요금제 (Plan) | 월간 무료 실행 시간 (Minutes) | 기본 스토리지 (Storage) | 월 요금 (사용자당)
+-- | -- | -- | --
+Free (개인/조직) | 2,000분 | 500 MB | 무료 ($0)
+Pro (개인용) | 3,000분 | 1 GB | $4
+Team (조직용) | 3,000분 | 2 GB | $4
+Enterprise | 50,000분 | 50 GB | $21
+
+
+<!-- notionvc: 20192550-4f0a-4643-8b24-b358a67cacb3 -->
+**아티팩트(Artifacts) 및 스토리지 규정**
+구분 | 주요 내용 | 비고
+-- | -- | --
+보관 기간 (Retention) | 기본 90일 (1일~90일 사이 설정 가능) | 보관 기간이 지날 때까지 용량 차지함
+초과 비용 | $0.25 / GB / 월 | 무료 할당량(500MB) 초과 시 발생
+합산 방식 | 아티팩트 + 빌드 로그 + 캐시 용량 전체 합산 | 전체 합산이 500MB를 넘지 않아야 함
+공유 범위 | 계정 내의 모든 비공개 저장소가 용량 공유 | 한 프로젝트에서 많이 쓰면 다른 쪽도 영향
+
+
+<!-- notionvc: 4cabbd7f-3d20-4ae4-8f96-8c85c8b7da67 -->
 - **출처:** [(https://github.com/pricing)](https://github.com/pricing) 및 (https://docs.github.com/en/actions/using-github-hosted-runners)
 
 ### Jenkins
