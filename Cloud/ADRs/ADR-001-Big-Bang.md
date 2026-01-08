@@ -453,6 +453,14 @@ Backend: Spring Boot (JVM)
 - FE, BE, MySQL 구동 시 메모리 차지량 측정
 - 각 웹 서버별 메모리 사용량 실측
 
+**테스트 전(FE, BE, DB)**
+
+<img width="930" height="307" alt="nginxm" src="https://github.com/user-attachments/assets/3027a44f-84cc-44f7-8824-9aa13c80f09d" />
+
+---
+
+#### 웹 서버 도구 비교
+
 **웹 서버 5종 메모리 실측 결과 비교표**
 
 | **웹 서버 도구** | **실측 메모리 (RSS)** |
@@ -463,12 +471,7 @@ Backend: Spring Boot (JVM)
 | **Caddy** | **약 10.8 MB** |
 | **OpenLiteSpeed** | **약 24.87 MB** |
 
-
-**테스트 전(FE, BE, DB)**
-
-<img width="930" height="307" alt="nginxm" src="https://github.com/user-attachments/assets/3027a44f-84cc-44f7-8824-9aa13c80f09d" />
-
-#### 웹 서버 도구 비교
+---
 
 **Nginx**
 <img width="1911" height="558" alt="nginxmem" src="https://github.com/user-attachments/assets/3d7f8689-834f-4461-a422-d53758cbbcc2" />
