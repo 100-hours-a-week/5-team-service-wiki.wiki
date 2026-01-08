@@ -239,6 +239,15 @@ Enterprise | 50,000분 | 50 GB | $21
 - 빌드를 수행할 'Runner'를 직접 등록하거나 GitLab의 공용 Runner 쿼터를 별도로 관리해야 함.
 - 이슈는 GitHub, CI는 GitLab으로 관리 도구가 분산됨
 - GitHub 접근을 위한 PAT(Personal Access Token)의 만료일을 관리하고 주기적으로 갱신해야 함.
+
+요금제 (Plan) | 월 요금 (사용자당) | 무료 빌드 시간 (Minutes/mo) | 주요 특징 (GitHub 연동 시)
+-- | -- | -- | --
+Free | $0 | 400분 | 외부 저장소(GitHub) 미러링 지원
+Premium | $29 | 10,000분 | 고도화된 보안 스캔, 빠른 코드 리뷰 도구
+Ultimate | $99 | 50,000분 | 전사적 보안 대시보드, 규정 준수 관리
+
+
+<!-- notionvc: 5225437f-4464-43d4-8548-80375fbf4a90 -->
 - **출처:** [[GitLab External Repositories 문서](https://docs.gitlab.com/ee/ci/ci_cd_for_external_repos/)]
 
 ### CircleCI
@@ -247,6 +256,15 @@ Enterprise | 50,000분 | 50 GB | $21
 - 빌드 실패 시 GitHub이 아닌 CircleCI 대시보드로 이동해야 하므로 브라우저 탭 관리 및 컨텍스트 스위칭 발생.
 - GitHub Org와 CircleCI 계정 간의 연동 권한(OAuth/GitHub App)을 정기적으로 점검해야 함.
 - 사용량 기반 결제이므로, 예산을 초과하지 않도록 크레딧 소모량을 주기적으로 모니터링해야 함.
+
+요금제 (Plan) | 월 기본 요금 | 무료 크레딧 (월) | 예상 빌드 시간 (Linux 기준)
+-- | -- | -- | --
+Free | $0 | 6,000 크레딧 | 약 600분 (Medium 사양)
+Performance | $15 ~ | 30,000 크레딧+ | 팀 규모에 따른 동적 확장 가능
+Scale | $2,000 ~ | 별도 협의 | 대규모 엔터프라이즈용 보안/관리
+
+
+<!-- notionvc: b0fa5de3-af39-4ccf-8221-73ad64e3d4cb -->
 - **출처:** [[CircleCI 공식 Orbs 레지스트리](https://circleci.com/developer/orbs)] 및 [[GitHub Integration 설정 가이드](https://www.google.com/search?q=https://circleci.com/docs/github-integration/)]
 
 운영 효율성 관점에서 가장 중요한 기준은 CI 인프라 자체를 운영·관리하는 데 소요되는 추가 비용을 최소화하는 것이다.
