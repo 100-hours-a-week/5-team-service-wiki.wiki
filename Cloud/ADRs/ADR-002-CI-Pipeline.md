@@ -418,7 +418,7 @@ graph TB
 #### 파이프라인 단계 (Stages)
 
 ```
-	1. Code Checkout (코드 체크아웃)
+  1. Code Checkout (코드 체크아웃)
       ↓
   2. Dependency Installation (의존성 설치)
       ↓
@@ -607,20 +607,20 @@ graph TB
 
 **Stage 6: Artifact Storage (산출물 저장)**
 - 저장 대상
-	-	Backend JAR: build/libs/*.jar
-	-	Frontend 빌드 결과: .next/
-	-	AI Server: 소스 코드 스냅샷 (ai-server/)
+	- Backend JAR: build/libs/*.jar
+	- Frontend 빌드 결과: .next/
+	- AI Server: 소스 코드 스냅샷 (ai-server/)
 - 저장 위치
-	-	GitHub Actions Artifacts
--	보관 기간 (현재 시점: 빅뱅 MVP 최적화)
-	-	main 브랜치: 7일 (주 1-2회 배포로 충분)
+	- GitHub Actions Artifacts
+- 보관 기간 (현재 시점: 빅뱅 MVP 최적화)
+	- main 브랜치: 7일 (주 1-2회 배포로 충분)
   - PR/feature 브랜치: 업로드 안 함 (스토리지 효율화 및 불필요한 산출물 제거)
 - Artifact 명명 규칙
   - 커밋 SHA 포함: `{service}-{type}-{sha}`
   - 예: `backend-jar-abc1234`, `frontend-build-def5678`
 -	용도
-	-	현재 시점: 배포 실패 시 원인 분석/재현
-	-	향후 확장 시점: CD 파이프라인에서 동일 산출물로 배포 (빌드 재실행 방지)
+	- 현재 시점: 배포 실패 시 원인 분석/재현
+	- 향후 확장 시점: CD 파이프라인에서 동일 산출물로 배포 (빌드 재실행 방지)
   - 목적: 배포 실패 시 '최근 성공 산출물'로 복구 가능하도록 제공
 
 **Stage 7: Notification (알림)**
@@ -628,11 +628,11 @@ graph TB
 - 알림 채널: 디스코드(팀 개발 채널)
 - 알림 내용
 	- 상태: Success/Failure
-	-	대상: 브랜치/PR 번호
-	-	커밋 정보: 작성자, 커밋 메시지, 커밋 해시
-	-	실패 단계: 어느 Stage에서 실패했는지
-	-	로그/런 링크: GitHub Actions Run 링크
-	-	소요 시간: 총 실행 시간 및 주요 구간
+	- 대상: 브랜치/PR 번호
+	- 커밋 정보: 작성자, 커밋 메시지, 커밋 해시
+	- 실패 단계: 어느 Stage에서 실패했는지
+	- 로그/런 링크: GitHub Actions Run 링크
+	- 소요 시간: 총 실행 시간 및 주요 구간
 
 ---
 
@@ -731,8 +731,6 @@ graph TB
 - **빌드 시간 추가**: 자동화된 검증으로 피드백 시간 증가
   - 예상: 8~10분/회 (캐싱 적용 시)
   - 수동 검증 대비 시간 추가되나, 병렬 작업 가능으로 실질적 생산성 향상
-- **학습 곡선**: 팀원들의 GitHub Actions YAML 문법 학습 필요
-  - 예상 학습 시간: 2~3시간 (문서화 및 예제 제공)
 - **리소스 사용량 고려**:
   - 현재 예상 사용량: 월 80 ~ 160분 (주 1 ~ 2회 배포 × 8 ~ 10분)
   - 배포 빈도 증가 시 Self-hosted Runner 도입 검토 가능
