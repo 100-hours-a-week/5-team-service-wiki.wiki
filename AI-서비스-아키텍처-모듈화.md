@@ -56,6 +56,7 @@ routers/book_report_validation_router.py | 독후감 검증 API | POST /api/book
 
 #### 사용 이유
 - v1 -> v2 교체 시 공급자 교체가 쉬워짐 (Gemini → RunPod등)
+
 디렉토리/파일 | 역할 | 사용처/비고
 -- | -- | --
 clients/__init__.py | clients 패키지 초기화 |  
@@ -64,7 +65,7 @@ clients/providers/__init__.py | Provider 패키지 초기화 | 공급자별 구�
 clients/providers/gemini_provider.py | Gemini API 호출 구현 | 외부 API 방식
 clients/providers/runpod_provider.py | RunPod(직접 서빙 모델) 호출 구현 | vLLM/FastAPI 등 엔드포인트 호출
 clients/vector_client.py | 임베딩/벡터검색 클라이언트 | 추천 후보 검색용(임베딩 모델 + 벡터DB) — 추천 기능에서만 사용
-clients/spring_client.py | Spring 내부 API 호출 클라이언트 | (선택) 추천 결과 Push 등 내부 통신에 사용
+clients/spring_client.py | Spring 내부 API 호출 클라이언트 | 추천 결과 Push 등 내부 통신에 사용
 
 ## 4. 모듈화로 기대되는 효과와 장점
 
