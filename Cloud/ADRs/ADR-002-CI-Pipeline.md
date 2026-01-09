@@ -489,20 +489,20 @@ graph TB
 	  - 통합 방식: Gradle 플러그인 기본 지원
 	  - 실행 시간: 평균 30초~1분
 
--	**Frontend (Next.js/React)**
+- **Frontend (Next.js/React)**
 	- **ESLint**: JavaScript/TypeScript 코드 품질 및 잠재적 오류 탐지
 	  - 명령어: `npm run lint`
 	  - 설정 파일: `.eslintrc.json` (Next.js 기본 설정 확장)
 	  - 실행 시간: 평균 1~2분
 
-	-	**Prettier 검사 (Format Check)**: 코드 포맷팅 일관성 검증
-	  -	명령어: `npm run format:check`
-	  -	설정 파일: `.prettierrc`
-	  -	실행 시간: 평균 30초
+	- **Prettier 검사 (Format Check)**: 코드 포맷팅 일관성 검증
+	  - 명령어: `npm run format:check`
+	  - 설정 파일: `.prettierrc`
+	  - 실행 시간: 평균 30초
 
-	-	**TypeScript 타입체크**: 빌드 전 명시적 타입 안정성 검증
-	  -	명령어: `npm run typecheck` (또는 `tsc --noEmit`)
-	  -	실행 시간: 평균 1~2분
+	- **TypeScript 타입체크**: 빌드 전 명시적 타입 안정성 검증
+	  - 명령어: `npm run typecheck` (또는 `tsc --noEmit`)
+	  - 실행 시간: 평균 1~2분
 
 - **AI Server (FastAPI/Python)**
 	- **Ruff**: 고속 Python Linter (Flake8, pycodestyle 대체)
