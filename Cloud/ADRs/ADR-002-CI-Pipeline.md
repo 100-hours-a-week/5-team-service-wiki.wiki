@@ -281,7 +281,42 @@ CircleCI는 SaaS 형태로 운영은 편리하지만 외부 대시보드 관리�
 #### CI 파이프라인 트리거 조건
 - **main 브랜치** push 시: 전체 빌드 + 테스트 + 정적 분석 + 산출물 저장
 - **Pull Request** 생성/업데이트 시: 동일한 검증 프로세스 (병합 전 품질 게이트)
-- **feature/* 브랜치** push 시: 빌드 + 테스트만 수행 (경량 검증)
+- **feature/* 브랜치** push 시: 빌드 + 정적 분석만 수행 (테스트 제외)
+
+#### Feature 브랜치 CI 전략: 테스트 제외 결정
+
+**결정 사항**: feature 브랜치에서는 빌드 및 정적 분석만 수행하고 테스트는 제외
+
+**배경**:
+- 현재 팀 규모: 백엔드 2명, 프론트 1명, AI 1명, Cloud 2명 (총 6명)
+- 개발 환경: GitHub Flow 기반 feature → PR → main 병합 프로세스
+- 현재 레포지토리: Public 저장소 (GitHub Actions 무제한 사용 가능)
+
+**테스트 제외 이유**:
+
+1. **중복 실행 방지 및 리소스 효율화**
+   - feature 브랜치 push 시마다 테스트 실행 시, PR 생성 시 동일한 테스트가 재실행됨
+   - 예시: feature 브랜치에서 3회 push → 3회 테스트 실행, PR 생성 시 1회 → 총 4회 중복 실행
+   - 실제 품질 게이트는 PR 단계에서 작동하므로, feature 브랜치의 테스트는 중복 검증
+
+2. **빠른 피드백 루프 유지**
+   - feature 브랜치: 빌드 + 정적 분석만 수행 (예상 시간: 3~5분)
+   - PR 브랜치: 전체 검증 수행 (예상 시간: 8~10분)
+   - 개발자는 feature 브랜치에서 빠른 구문/스타일 피드백만 받고, 로컬에서 테스트 실행 가능
+
+3. **CI 리소스 효율화**
+   - 테스트 제외 시 약 40~50% 빌드 시간 절약
+   - GitHub Actions Runner 부하 감소로 대기 시간 최소화
+   - 전체 팀 개발 속도 향상
+
+4. **실질적 품질 게이트는 PR 단계**
+   - main 브랜치 병합은 반드시 PR을 통해서만 가능 (브랜치 보호 규칙)
+   - PR에서 전체 테스트가 통과해야만 병합 가능하므로, 품질 보증은 유지됨
+   - feature 브랜치는 개발 중간 단계의 "빠른 문법/스타일 확인"에 초점
+
+**향후 확장 시점**:
+- 팀 규모 증가 (10명 이상) 또는 병렬 개발 브랜치 증가 시 재검토
+- GitHub Actions 유료 플랜 전환 또는 Self-hosted Runner 도입 시 feature 브랜치 테스트 활성화 고려
 
 ---
 
@@ -307,22 +342,21 @@ graph TB
   %% --------------------------
   %% Light Pipeline (Feature - Fast)
   %% --------------------------
-  subgraph LightPipeline [Light Pipeline - Fast]
+  subgraph LightPipeline [Light Pipeline - Fast Feature Branch]
     direction TB
     LightStart[Stage 1<br/>Code Checkout]:::stageNode
     D2[Stage 2<br/>Dep Install]:::stageNode
     D3[Stage 3<br/>Quality Gate]:::stageNode
     D4[Stage 4<br/>Build]:::stageNode
-    D5[Stage 5<br/>Test]:::stageNode
-    D6[Stage 7<br/>Noti - Discord]:::stageNode
+    D5[Stage 5<br/>Noti - Discord]:::stageNode
 
-    LightStart --> D2 --> D3 --> D4 --> D5 --> D6
+    LightStart --> D2 --> D3 --> D4 --> D5
   end
 
   %% --------------------------
-  %% Full Pipeline (Initial Big Bang)
+  %% Full Pipeline (Current: Big Bang)
   %% --------------------------
-  subgraph FullPipeline [Full Pipeline - Initial Big Bang]
+  subgraph FullPipeline [Full Pipeline - PR & Main Branch]
     direction TB
     FullStart[Stage 1<br/>Code Checkout]:::stageNode
     C2[Stage 2<br/>Dep Install]:::stageNode
@@ -421,32 +455,127 @@ graph TB
     - AI Server: `poetry.lock`
   - 예상 빌드 시간 단축: 20~40%
 
-Stage 3: Quality Gate (빠른 품질 체크)
-- 목적: "빌드/테스트 전에 빨리 실패시키기"로 CI 낭비 최소화
-- Backend
-	- Checkstyle
-	- 명령어 예시: `./gradlew checkstyleMain checkstyleTest --no-daemon`
+**Stage 3: Quality Gate (정적 분석 기반 빠른 품질 체크)**
 
--	Frontend
-	- ESLint
-	  - 명령어 예시: npm run lint
-	-	Prettier 검사(수정 금지)
-	  -	명령어 예시: `npm run format:check`
-	-	TypeScript 타입체크(빌드 전에 명시적으로 돌리고 싶을 때)
-	-	명령어 예시: `npm run typecheck`
+#### 목적
+- "빌드/테스트 전에 빨리 실패시키기"로 CI 실행 시간 낭비 최소화
+- GitHub 생태계와 자연스럽게 통합되는 경량 정적 분석 도구 활용
+- 로컬 개발 환경(pre-commit hook)과 일관된 품질 기준 적용
 
-- AI Server
-	- Ruff (Python Linter)
-	  - 명령어 예시: `poetry run ruff check .`
-	- Black (Code Formatter 검사)
-	  - 명령어 예시: `poetry run black --check .`
-	- MyPy (타입 체크)
-	  - 명령어 예시: `poetry run mypy .`
+#### GitHub 중심 워크플로우에 최적화된 도구 선정 기준
 
-- 실패 조건: 하나라도 실패 시 파이프라인 중단
-- 로컬 정책(권장)
-	-	포맷/기본 린트는 pre-commit에서 자동 수정
-	-	CI에서는 "검사만" 수행
+**선정 우선순위**:
+1. **GitHub Actions 네이티브 통합**: GitHub Marketplace에서 공식 지원되는 Actions
+2. **설정 간소화**: 별도 서버나 복잡한 설정 없이 YAML 파일만으로 구성 가능
+3. **빠른 실행 속도**: 평균 1~3분 내 완료되어 빠른 피드백 제공
+4. **zero-configuration 지향**: 프로젝트 표준 설정 파일(.eslintrc, checkstyle.xml 등)만으로 작동
+
+**제외 대상 및 이유**:
+- **SonarQube/SonarCloud**:
+  - 현재 시점 제외 이유: 별도 서버 구축 또는 외부 SaaS 연동 필요, 초기 설정 복잡도 높음
+  - 현재 프로젝트 규모(MVP 단계)에서 과도한 복잡도
+  - 향후 확장 시점: 코드베이스 20만 줄 이상, 기술 부채 관리 필요 시점
+
+- **CodeClimate, Codacy 등 외부 SaaS**:
+  - GitHub 외부로의 컨텍스트 스위칭 발생
+  - 외부 플랫폼 의존성 증가 및 추가 계정 관리 필요
+  - 본 프로젝트의 핵심 원칙("GitHub 워크플로우 연속성") 위배
+
+**도입 도구**:
+
+- **Backend (Spring Boot)**
+	- **Checkstyle**: Java 코딩 컨벤션 검증 (Google Java Style Guide 기반)
+	  - 명령어: `./gradlew checkstyleMain checkstyleTest --no-daemon`
+	  - 통합 방식: Gradle 플러그인 기본 지원
+	  - 실행 시간: 평균 30초~1분
+
+-	**Frontend (Next.js/React)**
+	- **ESLint**: JavaScript/TypeScript 코드 품질 및 잠재적 오류 탐지
+	  - 명령어: `npm run lint`
+	  - 설정 파일: `.eslintrc.json` (Next.js 기본 설정 확장)
+	  - 실행 시간: 평균 1~2분
+
+	-	**Prettier 검사 (Format Check)**: 코드 포맷팅 일관성 검증
+	  -	명령어: `npm run format:check`
+	  -	설정 파일: `.prettierrc`
+	  -	실행 시간: 평균 30초
+
+	-	**TypeScript 타입체크**: 빌드 전 명시적 타입 안정성 검증
+	  -	명령어: `npm run typecheck` (또는 `tsc --noEmit`)
+	  -	실행 시간: 평균 1~2분
+
+- **AI Server (FastAPI/Python)**
+	- **Ruff**: 고속 Python Linter (Flake8, pycodestyle 대체)
+	  - 명령어: `poetry run ruff check .`
+	  - 설정 파일: `pyproject.toml`
+	  - 실행 시간: 평균 10~30초
+
+	- **Black**: Python 코드 포맷터 검사 (PEP 8 준수)
+	  - 명령어: `poetry run black --check .`
+	  - 실행 시간: 평균 20초
+
+	- **MyPy**: Python 정적 타입 체크
+	  - 명령어: `poetry run mypy .`
+	  - 현재 시점: `continue-on-error: true` (경고만, 실패 무시)
+	  - 향후 확장 시점: 타입 힌트 커버리지 70% 이상 달성 시 필수 검증으로 전환
+
+#### 실패 조건 및 정책
+- **파이프라인 중단 조건**: Quality Gate 중 하나라도 실패 시 빌드/테스트 단계 진입 차단
+- **로컬 개발 정책 (권장)**:
+  - pre-commit hook에서 포맷/기본 린트 자동 수정 (Husky + lint-staged)
+  - CI에서는 "검사만" 수행하여 수정되지 않은 코드 탐지
+
+#### GitHub 통합 이점
+- PR 페이지 내에서 린트 에러 직접 표시 (GitHub Annotations)
+- 외부 도구 이동 없이 GitHub UI에서 모든 피드백 확인 가능
+- Actions 탭에서 실패 로그 즉시 접근
+
+#### 향후 확장 시점: 보안 취약점 검사 (SAST/SCA) 미도입 이유
+
+**현재 시점 (빅뱅 MVP 단계) 제외 이유**:
+
+1. **프로젝트 성숙도 우선순위**
+   - 현재 단계: 기능 개발 및 사용자 피드백 수집에 집중
+   - 보안 스캔 도구 도입 시 False Positive 처리 등 추가 운영 부담 발생
+   - 팀 규모 및 리소스 대비 투자 효율성 낮음
+
+2. **오픈소스 의존성 관리 복잡도**
+   - SAST (Static Application Security Testing): 코드 내 보안 취약점 탐지
+     - 도구 예시: Snyk Code, GitHub CodeQL, Semgrep
+     - 초기 설정 및 룰셋 커스터마이징 필요
+   - SCA (Software Composition Analysis): 오픈소스 라이브러리 취약점 탐지
+     - 도구 예시: Snyk, Dependabot, OWASP Dependency-Check
+     - CVE 알림 폭주 및 우선순위 판단 부담
+
+3. **GitHub 기본 보안 기능으로 최소 커버**
+   - Dependabot Alerts: 알려진 취약점 있는 의존성 자동 탐지 (GitHub 기본 제공)
+   - Secret Scanning: 하드코딩된 API 키/토큰 탐지 (GitHub 기본 제공)
+   - 현재 단계에서는 이 정도 수준으로 충분한 보호 제공
+
+**향후 확장 시점 (보안 취약점 검사 도입 기준)**:
+
+다음 조건 중 **2개 이상** 충족 시 SAST/SCA 도입 검토:
+
+1. **서비스 규모 확대**
+   - 월간 활성 사용자(MAU) 10,000명 이상
+   - 민감한 개인정보 처리 규모 확대 (결제 정보, 본인인증 등)
+
+2. **규제 준수 요구사항 발생**
+   - GDPR, ISO 27001, PCI-DSS 등 보안 인증 필요
+   - 고객사/파트너사의 보안 감사 요청
+
+3. **보안 사고 또는 리스크 증가**
+   - 실제 보안 취약점 발견 이력
+   - 외부 보안 진단 결과 개선 필요 판정
+
+4. **조직 성숙도 향상**
+   - 전담 보안 담당자 또는 DevSecOps 팀 구성
+   - 보안 정책 및 취약점 대응 프로세스 확립
+
+**도입 시 고려 도구**:
+- **SAST**: GitHub CodeQL (GitHub 네이티브, 무료), Semgrep (오픈소스)
+- **SCA**: Snyk (GitHub App 연동 우수), Trivy (컨테이너 이미지 스캔 포함)
+- **통합 플랫폼**: GitHub Advanced Security (Enterprise 플랜, SAST+SCA+Secret 통합)
 
 
 **Stage 4: Build**
@@ -468,7 +597,7 @@ Stage 3: Quality Gate (빠른 품질 체크)
   - Backend: `./gradlew test --no-daemon` (JUnit 5)
   - Frontend: `npm test` (Jest)
   - AI Server: `poetry run pytest --cov=app --cov-report=xml` (Pytest + Coverage)
-- **통합 테스트 (Integration Test)**: 초기 빅뱅 단계에서는 mvp이후 단계에서 추가 예정
+- **통합 테스트 (Integration Test)**: 현재 시점(빅뱅 MVP 단계)에서는 제외, 향후 확장 시점에서 추가 예정
 - **테스트 커버리지 목표**:
   - MVP 단계: 40% 이상 (점진적 증가)
   - 장기 목표: 60% 이상
@@ -483,15 +612,15 @@ Stage 3: Quality Gate (빠른 품질 체크)
 	-	AI Server: 소스 코드 스냅샷 (ai-server/)
 - 저장 위치
 	-	GitHub Actions Artifacts
--	보관 기간 (빅뱅 MVP 최적화)
+-	보관 기간 (현재 시점: 빅뱅 MVP 최적화)
 	-	main 브랜치: 7일 (주 1-2회 배포로 충분)
-  - PR/feature 브랜치: 업로드 안 함 (무료 티어 스토리지 절약)
+  - PR/feature 브랜치: 업로드 안 함 (스토리지 효율화 및 불필요한 산출물 제거)
 - Artifact 명명 규칙
   - 커밋 SHA 포함: `{service}-{type}-{sha}`
   - 예: `backend-jar-abc1234`, `frontend-build-def5678`
 -	용도
-	-	초기: 배포 실패 시 원인 분석/재현
-	-	이후: CD 파이프라인에서 동일 산출물로 배포
+	-	현재 시점: 배포 실패 시 원인 분석/재현
+	-	향후 확장 시점: CD 파이프라인에서 동일 산출물로 배포 (빌드 재실행 방지)
   - 목적: 배포 실패 시 '최근 성공 산출물'로 복구 가능하도록 제공
 
 **Stage 7: Notification (알림)**
@@ -509,45 +638,105 @@ Stage 3: Quality Gate (빠른 품질 체크)
 
 ### **5. Rationale (왜 이 선택이 합리적인가)**
 
-#### ① 배포 안정성 향상 (Deployment Stability)
-- 배포 전 자동화된 검증으로 프로덕션 장애 사전 방지
-- 환경 차이로 인한 "내 컴퓨터에서는 되는데" 문제 해결
+#### ① GitHub Actions 선택의 핵심 근거: 워크플로우 연속성
 
-#### ② 개발 생산성 증대 (Development Productivity)
-- 수동 빌드/테스트 시간 절약 → 기능 개발에 집중
-- PR 단계에서 자동 검증으로 코드 리뷰 효율성 향상
+**문제 인식**:
+- Jenkins, CircleCI 등 외부 CI 도구는 빌드 실패 시 별도 UI로 이동 필요
+- 개발자가 "GitHub (코드 리뷰) → Jenkins (빌드 확인) → GitHub (수정)" 패턴 반복
+- 컨텍스트 스위칭으로 인한 집중력 저하 및 생산성 감소
 
-#### ③ 코드 품질 일관성 (Code Quality Consistency)
-- 정적 분석 도구로 일관된 코딩 스타일 유지
-- 테스트 커버리지 측정으로 품질 지표 가시화
+**GitHub Actions의 장점**:
+- PR 페이지 내부에서 빌드 상태, 로그, 재실행까지 모두 완결
+- 별도 로그인, 권한 관리, 외부 도구 학습 불필요
+- 팀원 6명 전체가 이미 익숙한 GitHub UI만으로 CI 운영 가능
 
-#### ④ 빠른 피드백 루프 (Fast Feedback Loop)
-- 코드 푸시 후 8~10분 이내 빌드 결과 확인
-- 문제 발견 → 수정 사이클 단축
-- PR 단계에서 즉각적인 피드백으로 배포 전 품질 확보
+**의사결정 원칙**: "도구를 프로세스에 맞추지 말고, 프로세스를 도구에 맞춰라"
+- 현재 팀은 GitHub 중심으로 개발 프로세스 확립
+- 별도 CI 도구 도입은 새로운 학습 곡선 및 운영 부담 추가
+- GitHub Actions는 "도구 추가"가 아닌 "기존 도구 확장"
 
-#### ⑤ 점진적 도입 전략 (Incremental Adoption)
-- CI 도입이 CD(지속적 배포)로의 자연스러운 전환 기반 마련
-- 현재 Big Bang 배포 방식 유지하면서 통합 품질만 개선
+#### ② 현재 시점 빅뱅 배포와의 조화
+
+**Big Bang 배포의 특성**:
+- 주 1~2회 수동 배포, 배포 전 수동 검증 의존
+- 배포 실패 시 롤백 및 재배포 과정에서 많은 시간 소요
+- 여러 기능이 한 번에 배포되어 장애 원인 추적 어려움
+
+**CI 파이프라인이 제공하는 개선**:
+- 배포 전 자동 검증으로 "배포 가능한 상태" 보장
+- 빅뱅 배포의 리스크(한 번에 많은 변경)를 CI로 완화
+- main 브랜치는 항상 배포 가능한 상태 유지 (Continuous Readiness)
+
+**향후 CD 전환 경로**:
+- CI 안정화 → 배포 빈도 자연스럽게 증가 → CD 필요성 대두
+- 현재 단계에서는 CD 도입 없이 CI만으로 충분한 품질 보장
+- 점진적 전환으로 팀의 학습 곡선 분산
+
+#### ③ 정적 분석 도구 선정: 단순함이 곧 유지보수성
+
+**복잡한 도구 배제 이유**:
+- SonarQube: 별도 서버 운영, 데이터베이스 관리, 복잡한 규칙 설정
+- CodeClimate: 외부 SaaS 연동, 추가 비용, GitHub 외부 대시보드
+
+**경량 도구 선택 이유**:
+- Checkstyle, ESLint, Prettier: 프로젝트 파일 하나로 설정 완료
+- 로컬 개발 환경과 CI에서 동일한 도구 사용 (일관성)
+- GitHub Annotations로 PR 내부에서 린트 오류 직접 표시
+
+**실용주의 관점**:
+- 현재 팀 규모(6명)에서는 "80% 효과를 20% 노력으로" 달성이 목표
+- 과도한 도구 도입은 오히려 유지보수 부담 증가
+- 단순한 도구 → 팀원 전체가 이해하고 수정 가능
+
+#### ④ Feature 브랜치 테스트 제외: 리소스와 속도의 균형
+
+**의사결정 배경**:
+- feature 브랜치: 개발 중간 단계, 빠른 피드백 우선
+- PR 브랜치: 병합 직전, 완전한 검증 필요
+
+**테스트 제외의 합리성**:
+- feature에서 3회 push → PR 1회 = 총 4회 테스트 실행 (중복)
+- PR 단계에서만 테스트 → 1회 실행으로 품질 보증 동일
+- 빌드 시간 40~50% 단축 → 개발 속도 향상
+
+**안전장치**:
+- PR은 반드시 전체 테스트 통과 필요 (브랜치 보호 규칙)
+- 개발자는 로컬에서 언제든 테스트 실행 가능
+- 품질 저하 없이 효율성만 개선
+
+#### ⑤ 보안 스캔 미도입: 현실적 우선순위 설정
+
+**현재 시점 제외 근거**:
+- MVP 단계: 기능 개발 및 사용자 피드백 수집이 최우선
+- SAST/SCA 도입 시 False Positive 대응 등 추가 운영 부담
+- GitHub Dependabot, Secret Scanning으로 최소 보안 커버
+
+**향후 도입 명확한 기준**:
+- MAU 10,000명 이상 또는 민감 정보 처리 확대
+- 규제 준수 요구사항 발생 (GDPR, ISO 27001 등)
+- 실제 보안 사고 발생 또는 외부 진단 결과 개선 필요
+
+**투명성 확보**:
+- "보안이 중요하지 않다"가 아님
+- "현재 단계에서는 다른 것이 더 중요하다"는 명확한 우선순위
+- 재검토 조건을 명시하여 미래 확장 경로 확보
 
 ---
 
 ### **6. Trade-offs (우리가 인지한 한계)**
 
 - **초기 설정 비용**: CI 파이프라인 구축에 3~5일 소요 예상
-  - Phase 1 완료까지 약 3일 (기본 빌드 + 테스트)
-  - 전체 파이프라인 완성까지 4주 계획
+  - 현재 시점: 빅뱅 방식 기본 파이프라인 (빌드 + 테스트 + 정적 분석) 완료까지 약 3일
+  - 전체 파이프라인 안정화까지 4주 계획
 - **빌드 시간 추가**: 자동화된 검증으로 피드백 시간 증가
   - 예상: 8~10분/회 (캐싱 적용 시)
   - 수동 검증 대비 시간 추가되나, 병렬 작업 가능으로 실질적 생산성 향상
 - **학습 곡선**: 팀원들의 GitHub Actions YAML 문법 학습 필요
   - 예상 학습 시간: 2~3시간 (문서화 및 예제 제공)
-- **무료 티어 제약**:
-  - Private 레포지토리: 월 2,000분
-    - 현재 public으로 문제되지 않음 향후 문제가능
+- **리소스 사용량 고려**:
   - 현재 예상 사용량: 월 80 ~ 160분 (주 1 ~ 2회 배포 × 8 ~ 10분)
-  - 배포 빈도 증가 시 (주 5회 이상) 유료 전환 필요 ($0.008/분)
-  - 월 2,000분 초과 시 추가 비용: 약 $10~20/월 예상
+  - 배포 빈도 증가 시 Self-hosted Runner 도입 검토 가능
+  - Public 레포지토리로 현재 시점에서는 제약 없음
 
 > ⚠️ 본 결정은
 >
@@ -561,30 +750,111 @@ Stage 3: Quality Gate (빠른 품질 체크)
 
 CI 도입 효과를 측정하기 위한 지표:
 
-| 지표 | 현재 (CI 도입 전) | 목표 (CI 도입 후) | 측정 방법 |
+| 지표 | 현재 시점 (CI 도입 전) | 목표 (CI 도입 후 3개월) | 측정 방법 |
 | --- | --- | --- | --- |
-| 배포 실패율 | 미측정 (추정 20~30%) | < 5% | GitHub 배포 로그 분석 |
-| 버그 발견 시점 | 배포 후 (사용자 리포트) | PR 단계 | 테스트 실패 시점 추적 |
-| 수동 빌드 검증 시간 | 15~20분/배포 | 0분 (자동화) | 개발자 작업 시간 측정 |
-| 코드 리뷰 소요 시간 | 평균 2시간 | 평균 1시간 | PR 생성~병합 시간 |
-| 빌드 성공률 | - | > 95% | GitHub Actions 통계 |
+| 배포 실패율 | 미측정 (추정 20~30%) | < 5% | GitHub 배포 로그 분석 + 롤백 이력 추적 |
+| 버그 발견 시점 | 배포 후 (사용자 리포트) | PR 단계 (80% 이상) | 테스트 실패 시점 추적 + 이슈 생성 시점 분석 |
+| 수동 빌드 검증 시간 | 15~20분/배포 (개발자 직접 수행) | 0분 (완전 자동화) | 개발자 작업 시간 측정 (배포 전 체크리스트 제거) |
+| 코드 리뷰 소요 시간 | 평균 2시간 (빌드/테스트 확인 포함) | 평균 1시간 (코드 품질만 집중) | PR 생성 ~ 병합 시간 (GitHub Insights) |
+| 빌드 성공률 (main 브랜치) | - | > 95% | GitHub Actions 통계 (성공/실패 건수) |
+| PR 병합 전 테스트 커버리지 | 수동 측정 (불규칙) | 자동 측정 (100% PR) | Codecov/GitHub Actions 리포트 |
+| 환경 불일치 오류 발견 | 배포 시점 | CI 단계 (사전 탐지) | "로컬에서는 됨" 이슈 발생 빈도 |
+
+#### 측정 주기 및 리뷰
+- **주간 리뷰**: CI 빌드 시간, 실패율, 리소스 사용량
+- **월간 리뷰**: 배포 실패율, 버그 발견 시점, 개발자 생산성 피드백
+- **분기별 리뷰**: 전체 지표 종합 분석 및 파이프라인 개선 방향 결정
 
 ---
 
 ### **9. Validation Plan (검증 계획)**
 
-- **파일럿 테스트**: 먼저 한 레포지토리(Backend 또는 Frontend)에 적용 후 효과 측정
-- **팀 피드백 수집**: 2주간 사용 후 불편사항 및 개선점 수렴
-- **점진적 확대**: 검증 완료 후 전체 레포지토리에 적용
+#### 현재 시점: 빅뱅 방식 단계별 도입 계획
+
+**Week 1: 파일럿 테스트 (Backend 우선)**
+- Backend 레포지토리에 CI 파이프라인 우선 적용
+- 이유: Spring Boot는 빌드 시간이 가장 길고, 테스트 안정성 검증 필요
+- 검증 항목:
+  - Gradle 캐싱 효과 측정 (빌드 시간 단축률)
+  - Checkstyle 오류 발견율
+  - 테스트 실패 시나리오 대응 (재시도, 로그 분석)
+- 성공 기준: 3회 연속 main 브랜치 빌드 성공
+
+**Week 2: Frontend 및 AI Server 확장**
+- Frontend (Next.js), AI Server (FastAPI) CI 파이프라인 적용
+- 병렬 빌드 성능 검증 (GitHub Actions 동시 실행)
+- 팀 피드백 1차 수집:
+  - 빌드 실패 알림의 적절성 (디스코드)
+  - PR 리뷰 프로세스 개선 체감도
+  - 불편사항 및 개선 요청 수렴
+
+**Week 3: Feature 브랜치 CI 적용 및 최적화**
+- Feature 브랜치 경량 파이프라인 활성화
+- 빌드 시간 최적화:
+  - 캐싱 전략 재조정
+  - 병렬화 가능한 단계 식별
+- 리소스 사용량 모니터링
+
+**Week 4: 전체 통합 및 안정화**
+- 전체 레포지토리 CI 파이프라인 안정화
+- 팀 피드백 2차 수집 및 개선 사항 반영
+- 문서화 완료:
+  - CI 실패 대응 가이드
+  - 로컬 pre-commit 설정 가이드
+  - 트러블슈팅 FAQ
+
+#### 성공 기준 (4주 후 평가)
+- [ ] main 브랜치 빌드 성공률 > 90%
+- [ ] PR 단계 테스트 자동 실행율 100%
+- [ ] 팀원 만족도 조사: "CI가 개발 생산성에 도움이 된다" 80% 이상 동의
+- [ ] 배포 전 수동 검증 시간 50% 이상 감소
+- [ ] 평균 빌드 시간 10분 이내 유지
+
+#### 실패 시나리오 및 대응
+| 문제 상황 | 대응 방안 |
+|----------|----------|
+| 빌드 시간 15분 초과 | 캐싱 전략 재검토, 병렬화 확대, Self-hosted Runner 검토 |
+| 테스트 실패율 50% 이상 | 테스트 코드 안정성 개선, Flaky Test 격리 |
+| 리소스 사용량 과다 | feature 브랜치 CI 조정, 캐싱 강화, 트리거 조건 재조정 |
+| 팀 저항 (불편 호소) | 팀 회고를 통한 Pain Point 파악, 파이프라인 간소화 검토 |
+
+#### 향후 확장 시점: 추가 검증 계획
+- CD(지속적 배포) 도입 전: 2주간 사전 테스트 환경 구축 및 검증
+- 보안 스캔 도입 시: 1개월 모니터링 모드 운영 (알림만, 빌드 차단 X)
 
 ---
 
 ### **10. Impact (기대 효과)**
 
-- **개발자 경험 개선**: 수동 작업 감소로 인한 생산성 향상
-- **코드 품질 향상**: 자동화된 검증으로 일관된 품질 유지
-- **배포 신뢰도 증가**: 사전 검증으로 프로덕션 장애 감소
-- **팀 협업 강화**: PR 단계에서 명확한 품질 기준 제시
+#### 개발자 경험 개선 (Developer Experience)
+- **수동 작업 자동화**: 배포 전 수동 빌드/테스트 검증 시간 15~20분 → 0분
+- **빠른 피드백**: 코드 푸시 후 8~10분 내 자동 검증 결과 확인
+- **컨텍스트 유지**: GitHub UI 내에서 모든 개발 흐름 완결 (외부 도구 이동 불필요)
+- **멘탈 모델 단순화**: "PR만 통과하면 배포 가능"이라는 명확한 기준
+
+#### 코드 품질 향상 (Code Quality)
+- **일관된 품질 기준**: Checkstyle, ESLint, Prettier 등으로 코딩 스타일 통일
+- **조기 버그 탐지**: 배포 후 → PR 단계로 버그 발견 시점 전진 (80% 이상 목표)
+- **환경 불일치 제거**: "내 로컬에서는 되는데" 문제를 CI 단계에서 사전 탐지
+- **테스트 커버리지 가시화**: PR마다 자동으로 커버리지 측정 및 리포트
+
+#### 배포 안정성 증대 (Deployment Stability)
+- **배포 실패율 감소**: 추정 20~30% → 5% 미만 목표
+- **롤백 빈도 감소**: 사전 검증으로 프로덕션 장애 발생 가능성 최소화
+- **신뢰할 수 있는 산출물**: main 브랜치는 항상 배포 가능한 상태 유지 (Trunk-Based Development 원칙)
+
+#### 팀 협업 강화 (Team Collaboration)
+- **코드 리뷰 효율화**: 빌드/테스트 확인 시간 제거로 코드 품질 논의에 집중
+  - 평균 리뷰 시간: 2시간 → 1시간 목표
+- **명확한 병합 기준**: CI 통과 = 품질 검증 완료, 주관적 판단 최소화
+- **비동기 협업 가능**: 리뷰어가 수동으로 빌드 확인할 필요 없음
+- **투명한 품질 지표**: 팀 전체가 빌드 성공률, 테스트 커버리지 등을 공유
+
+#### 장기적 아키텍처 개선 (Long-term Benefits)
+- **CD 도입 기반 마련**: CI 파이프라인이 안정화되면 자연스럽게 CD로 전환 가능
+- **테스트 문화 정착**: 자동화된 테스트가 기본이 되는 개발 문화 형성
+- **기술 부채 가시화**: 정적 분석 도구로 코드 복잡도, 중복 코드 등 지속적 모니터링
+- **확장 가능한 구조**: 향후 보안 스캔, 성능 테스트 등 추가 단계 삽입 용이
 
 ---
 
@@ -594,9 +864,9 @@ CI 도입 효과를 측정하기 위한 지표:
 
 **정량적 기준**:
 - CI 빌드 시간이 15분을 초과하여 개발 흐름 방해
-- 무료 티어 빌드 시간 소진으로 인한 비용 발생 (월 $20 이상)
+- 리소스 사용량 급증으로 인한 인프라 부담
 - 테스트 실패율이 50% 이상 지속 (테스트 신뢰성 문제)
-- 주 배포 빈도가 5회 이상으로 증가
+- 주 배포 빈도가 5회 이상으로 증가하여 파이프라인 재설계 필요
 
 **정성적 기준**:
 - CD(지속적 배포) 도입 논의 시작
@@ -619,7 +889,7 @@ CI 도입 효과를 측정하기 위한 지표:
 
 ---
 
-#### 핵심 설정: Backend CI
+#### 핵심 설정: Backend CI (Main/PR 브랜치용)
 
 ```yaml
 name: Backend CI
@@ -635,7 +905,7 @@ on:
     paths:
       - 'backend/**'
 
-# 중복 실행 방지 (PR 수정 시 이전 빌드 취소로 무료 티어 절약)
+# 중복 실행 방지 (PR 수정 시 이전 빌드 취소로 리소스 효율화)
 concurrency:
   group: backend-ci-${{ github.ref }}
   cancel-in-progress: true
@@ -724,7 +994,7 @@ on:
     paths:
       - 'frontend/**'
 
-# 중복 실행 방지 (PR 수정 시 이전 빌드 취소로 무료 티어 절약)
+# 중복 실행 방지 (PR 수정 시 이전 빌드 취소로 리소스 효율화)
 concurrency:
   group: frontend-ci-${{ github.ref }}
   cancel-in-progress: true
@@ -802,7 +1072,147 @@ jobs:
           description: "Check: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 ```
 
-#### 핵심 설정: AI Server CI
+---
+
+#### 핵심 설정: Feature 브랜치 CI (경량 검증)
+
+**Backend Feature CI**:
+```yaml
+name: Backend Feature CI (Fast)
+
+on:
+  push:
+    branches:
+      - 'feature/**'
+      - 'develop'
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-feature-ci.yml'
+
+# 중복 실행 방지
+concurrency:
+  group: backend-feature-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick-check:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'gradle'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Install dependencies
+        run: ./gradlew --no-daemon dependencies
+
+      # Quality Gate only
+      - name: Run Checkstyle
+        run: ./gradlew checkstyleMain checkstyleTest --no-daemon
+
+      # Build only (no test)
+      - name: Build with Gradle
+        run: ./gradlew build --no-daemon -x test
+
+      # Notification
+      - name: Notify Discord on failure
+        if: failure()
+        uses: sarisia/actions-status-discord@v1
+        with:
+          webhook: ${{ secrets.DISCORD_WEBHOOK }}
+          status: failure
+          title: "Backend Feature CI Failed"
+          description: "Branch: ${{ github.ref_name }} | Check: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+```
+
+**Frontend Feature CI**:
+```yaml
+name: Frontend Feature CI (Fast)
+
+on:
+  push:
+    branches:
+      - 'feature/**'
+      - 'develop'
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-feature-ci.yml'
+
+concurrency:
+  group: frontend-feature-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick-check:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Quality Gate only
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Check Prettier formatting
+        run: npm run format:check
+
+      - name: TypeScript type check
+        run: npm run typecheck
+
+      # Build only (no test)
+      - name: Build Next.js app
+        run: npm run build
+        env:
+          NODE_ENV: production
+
+      # Notification
+      - name: Notify Discord on failure
+        if: failure()
+        uses: sarisia/actions-status-discord@v1
+        with:
+          webhook: ${{ secrets.DISCORD_WEBHOOK }}
+          status: failure
+          title: "Frontend Feature CI Failed"
+          description: "Branch: ${{ github.ref_name }} | Check: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+```
+
+**주요 특징**:
+- **테스트 생략**: `npm test`, `./gradlew test` 단계 제외
+- **빠른 실행**: 예상 시간 3~5분 (전체 파이프라인 대비 40~50% 단축)
+- **리소스 효율화**: 빌드 시간 단축으로 빠른 피드백 제공
+- **품질 보증 유지**: PR 단계에서 전체 검증 수행
+
+---
+
+#### 핵심 설정: AI Server CI (Main/PR 브랜치용)
 
 ```yaml
 name: AI Server CI
