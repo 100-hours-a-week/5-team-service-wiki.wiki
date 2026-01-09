@@ -290,31 +290,44 @@ Recreate 방식은 단일 인스턴스 환경에서 자원 효율성과 단순�
 ## 4. CD 파이프라인
 
 ```
-graph TD
-    %% 1단계: CI 구간
-    subgraph GitHub_Actions["GitHub Actions (CI/CD Runner)"]
-        A["1. 코드 푸시"] --> B["2. CI 빌드 및 테스트"]
-        B --> C["3. 아티팩트 업로드"]
-        C --> D["4. CD 실행 트리거"]
+graph TB
+    subgraph Phase1["Phase 1: CI (GitHub Actions)"]
+        A1[Checkout Code] --> A2[Setup Java/Node]
+        A2 --> A3[Install Dependencies]
+        A3 --> A4[Run Tests]
+        A4 --> A5[Build Artifact]
+        A5 --> A6[Upload to GitHub]
     end
 
-    %% 2단계: CD 구간 (서버 접속 및 전송)
-    D -. "SSH / SCP" .-> E
-
-    subgraph EC2["Target Server (EC2)"]
-        E["5. 아티팩트 다운로드"] --> F["6. 기존 프로세스 종료"]
-        F --> G["7. 아티팩트 교체"]
-        G --> H["8. 신규 프로세스 실행"]
-        H --> I{"9. 헬스 체크"}
-
-        %% 성공 / 실패 경로
-        I -- "성공 (HTTP 200)" --> J["배포 완료"]
-        I -- "실패 (Timeout / Error)" --> K["롤백: 이전 아티팩트 재실행"]
+    subgraph Phase2["Phase 2: CD Preparation"]
+        B1[Download Artifact from GitHub]
+        B2[Setup SSH Connection]
+        B3[Transfer JAR to EC2]
     end
 
-    %% 스타일
-    style A fill:#f9f,stroke:#333,stroke-width:2px
-    style J fill:#b7f7c2,stroke:#333,stroke-width:2px
-    style K fill:#f7b7b7,stroke:#333,stroke-width:2px,color:#000
-    style I fill:#fff4dd,stroke:#d4a017,stroke-width:2px
+    subgraph Phase3["Phase 3: Deployment on EC2"]
+        C1[Backup Current JAR]
+        C2[Stop Running Service]
+        C3[Replace JAR File]
+        C4[Start New Service]
+        C5{Health Check /actuator/health}
+        
+        C5 -->|Success| C6[Deployment Complete]
+        C5 -->|Fail| C7[Restore Backup]
+        C7 --> C4
+    end
+
+    A6 --> B1
+    B1 --> B2
+    B2 --> B3
+    B3 --> C1
+    C1 --> C2
+    C2 --> C3
+    C3 --> C4
+    C4 --> C5
+
+    style A5 fill:#e3f2fd
+    style C6 fill:#c8e6c9
+    style C7 fill:#ffcdd2
+    style C5 fill:#fff9c4
 ```
