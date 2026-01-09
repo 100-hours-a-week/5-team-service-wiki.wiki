@@ -289,6 +289,7 @@ Recreate 방식은 단일 인스턴스 환경에서 자원 효율성과 단순�
 
 ## 4. CD 파이프라인
 
+```
 graph TD
     %% 1단계: CI 구간
     subgraph GitHub_Actions["GitHub Actions (CI/CD Runner)"]
@@ -316,3 +317,4 @@ graph TD
     style J fill:#b7f7c2,stroke:#333,stroke-width:2px
     style K fill:#f7b7b7,stroke:#333,stroke-width:2px,color:#000
     style I fill:#fff4dd,stroke:#d4a017,stroke-width:2px
+```
