@@ -55,7 +55,7 @@
 
 그러나 배포 영역에서는 다음과 같은 제약이 여전히 존재한다.
 
-### 1.4현재 배포 및 운영 방식의 한계
+### 1.4 현재 배포 및 운영 방식의 한계
 
 - **배포 과정은 여전히 완전 수동**
     - SSH 접속 후 서비스 중지 및 재실행
@@ -325,25 +325,26 @@ graph LR
     style C7 fill:#ffcdd2,stroke:#d32f2f,stroke-width:2px
     style C5 fill:#fff9c4,stroke:#f57f17,stroke-width:2px
 ```
-## CI (Continuous Integration) 단계: 빌드 및 검증
+
+### 4.1 CI (Continuous Integration) 단계: 빌드 및 검증
 
 운영 서버의 부하를 방지하기 위해, 모든 빌드 및 검증 작업은 **외부 CI 환경(GitHub Actions Runner)**에서 수행한다.
 
 이를 통해 운영 서버는 실행 환경으로서의 역할에만 집중하도록 설계한다.
 
-### 1. 코드 푸시 (Code Push)
+#### 4.1.1 코드 푸시 (Code Push)
 
 `main` 브랜치에 코드가 Merge 되는 시점을 배포의 트리거로 정의한다.
 
 이는 배포 대상이 되는 코드를 명확히 제한함으로써, **항상 배포 가능한 상태의 코드만 운영에 반영**되도록 관리하기 위함이다.
 
-### 2. CI 빌드 및 테스트 (Build & Test)
+#### 4.1.2 CI 빌드 및 테스트 (Build & Test)
 
 소스 코드를 컴파일하고 필요한 의존성을 설치한다.
 
 이 과정에서 테스트 코드를 실행하여, **결함이 있는 코드가 운영 서버로 전달되는 것을 1차적으로 차단**한다.
 
-### 3. 아티팩트 업로드 (Artifact Upload)
+#### 4.1.3 아티팩트 업로드 (Artifact Upload)
 
 빌드가 완료된 실행 파일(JAR, Next.js 빌드 결과물 등)을 **GitHub Artifacts**에 업로드하여 보관한다.
 
@@ -351,29 +352,34 @@ graph LR
 
 배포 실패 시에도 **재빌드 없이 즉시 롤백이 가능한 구조**를 확보한다.
 
+**Artifact 보관 정책**:
+- **보관 기간**: 7일 (GitHub Actions 기본 제공)
+- **용량 제한**: 리포지토리당 총 10GB (GitHub Free plan 기준)
+- **다운로드 횟수**: 무제한 (보관 기간 내)
+
 ---
 
-## CD (Continuous Deployment) 단계: 배포 실행
+### 4.2 CD (Continuous Deployment) 단계: 배포 실행
 
 운영 서버에서는 빌드 작업을 수행하지 않으며,
 
 최소한의 리소스 사용으로 파일 교체와 프로세스 전환만 수행한다.
 
-### 4. CD 실행 (CD Trigger)
+#### 4.2.1 CD 실행 (CD Trigger)
 
 CI 단계가 성공적으로 완료되면 배포 프로세스를 시작한다.
 
 SSH/SCP를 통해 운영 서버에 접속하여, 배포 수행이 가능한 상태인지 점검한다.
 
-### 5. 아티팩트 다운로드 (Artifact Download)
+#### 4.2.2 아티팩트 다운로드 (Artifact Download)
 
-클라우드 저장소에 보관된 아티팩트를 서버의 임시 디렉토리
+GitHub Artifacts에 보관된 아티팩트를 서버의 임시 디렉토리
 
-`/tmp/deploy` 경로로 다운로드한다.
+`/tmp/` 경로로 다운로드한다.
 
 이는 현재 실행 중인 파일에 직접적인 영향을 주지 않기 위한 사전 조치이다.
 
-### 6. 기존 프로세스 종료 (Stop Process)
+#### 4.2.3 기존 프로세스 종료 (Stop Process)
 
 신규 버전을 실행하기 위해 기존 애플리케이션 프로세스를 종료한다.
 
@@ -381,7 +387,11 @@ SSH/SCP를 통해 운영 서버에 접속하여, 배포 수행이 가능한 상�
 
 두 버전을 동시에 실행할 수 없다는 제약을 고려한 결정이다.
 
-### 7. 아티팩트 교체 (Replace Artifact)
+**프로세스 종료 방식**:
+- **Frontend/AI**: PM2를 통한 제어 (`pm2 stop`)
+- **Backend**: PID 파일 기반 Graceful Shutdown (SIGTERM → SIGKILL)
+
+#### 4.2.4 아티팩트 교체 (Replace Artifact)
 
 임시 디렉토리에 위치한 신규 아티팩트를 실제 실행 경로로 이동한다.
 
@@ -389,42 +399,180 @@ SSH/SCP를 통해 운영 서버에 접속하여, 배포 수행이 가능한 상�
 
 배포 실패 시 **즉각적인 복구가 가능하도록 구성**한다.
 
-### 8. 신규 프로세스 실행 (Run Process)
+**심볼릭 링크 방식**: `ln -sfn` 명령어를 사용하여 원자적(atomic) 교체 보장
 
-`nohup` 또는 `systemd`를 통해 신규 애플리케이션을 백그라운드에서 기동한다.
+#### 4.2.5 신규 프로세스 실행 (Run Process)
+
+`nohup` (Backend) 또는 `PM2` (Frontend/AI)를 통해 신규 애플리케이션을 백그라운드에서 기동한다.
 
 운영 서버에서는 실행만 수행하므로, 리소스 사용을 최소화할 수 있다.
 
 ---
 
-## 검증 및 롤백 단계: 서비스 가용성 보장
+### 4.3 검증 및 롤백 단계: 서비스 가용성 보장
 
 배포 결과를 검증하고, 문제가 발생할 경우 즉시 이전 상태로 복구한다.
 
-### 9. 헬스 체크 (Health Check)
+#### 4.3.1 헬스 체크 (Health Check)
 
-`/api/health` 엔드포인트를 호출하여 애플리케이션 상태를 확인한다.
+각 컴포넌트의 헬스 엔드포인트를 호출하여 애플리케이션 상태를 확인한다.
 
 단순히 프로세스가 실행 중인지 여부가 아니라,
 
 **실제 서비스 요청에 정상 응답 가능한지**를 기준으로 배포 성공 여부를 판단한다.
 
+**헬스체크 엔드포인트**:
+- **Frontend**: PM2 프로세스 상태 확인 (`pm2 list`)
+- **Backend**: `http://localhost:8080/actuator/health`
+- **AI Server**: `http://localhost:8000/health`
+
+**헬스체크 결과**:
+
 - **성공**
-    
+
     헬스 체크가 정상 응답할 경우 배포를 완료하고, 신규 프로세스를 유지한다.
-    
+
 - **실패**
-    
+
     헬스 체크 실패 또는 타임아웃 발생 시,
-    
-    7단계에서 백업해둔 이전 아티팩트를 즉시 재실행한다.
-    
+
+    백업해둔 이전 아티팩트를 즉시 재실행한다.
+
     이 과정은 빌드 없이 파일 교체 및 실행만 수행되므로, **1분 이내 복구가 가능**하다.
     
 
 ---
 
+### 4.4 GitHub Secrets 관리 및 보안
+
+CD 파이프라인 구현을 위해서는 민감 정보(SSH Key, 서버 IP 등)를 안전하게 관리해야 한다.
+
+GitHub Secrets를 통해 이러한 정보를 암호화하여 저장하고, 워크플로우 실행 시에만 복호화하여 사용한다.
+
+#### 4.4.1 필수 Secrets 목록
+
+| Secret 이름 | 설명 | 형식 | 예시 |
+|------------|------|------|------|
+| `EC2_HOST` | 배포 대상 서버의 Public IP 또는 도메인 | 문자열 | `13.125.xxx.xxx` 또는 `api.example.com` |
+| `EC2_USERNAME` | SSH 접속 사용자명 | 문자열 | `ubuntu` (EC2 Ubuntu 기본값) |
+| `EC2_SSH_KEY` | SSH Private Key 전체 내용 | 멀티라인 문자열 | `-----BEGIN ... END-----` 포함 전체 |
+
+#### 4.4.2 SSH Private Key 형식 주의사항
+
+**올바른 형식** (반드시 전체 내용 포함):
+```
+-----BEGIN OPENSSH PRIVATE KEY-----
+b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAABlwAAAAdzc2gtcn
+... (여러 줄) ...
+-----END OPENSSH PRIVATE KEY-----
+```
+
+**흔한 실수**:
+- ❌ 헤더/푸터 누락 (`BEGIN`/`END` 줄 제외)
+- ❌ 줄바꿈 제거 (한 줄로 만들기)
+- ❌ Public Key 입력 (`.pub` 파일 내용)
+- ❌ 공백이나 탭 문자 추가
+
+**검증 방법**:
+```bash
+# Private Key 파일 전체 내용 확인
+cat ~/.ssh/id_rsa
+
+# 내용 그대로 복사하여 GitHub Secret에 등록
+# (macOS) pbcopy 사용
+cat ~/.ssh/id_rsa | pbcopy
+```
+
+#### 4.4.3 GitHub Secrets 사용 시 제약사항
+
+**보안 제약**:
+- Secret 값은 등록 후 **절대 다시 조회 불가** (마스킹 처리됨)
+- 워크플로우 로그에서 Secret 값은 자동으로 `***`로 치환
+- Fork된 리포지토리의 PR에서는 Secret 접근 불가 (보안 정책)
+
+**용량 제약**:
+- Secret 하나당 최대 **64KB** 크기
+- 리포지토리당 최대 **100개** Secret
+- Organization 레벨 Secret은 별도 카운트
+
+**사용 가능 범위**:
+- `${{ secrets.SECRET_NAME }}` 형태로만 참조
+- 환경 변수로 전달 가능: `env:` 또는 `with:` 섹션에서 사용
+- Secret 간 참조 불가 (한 Secret이 다른 Secret 참조 불가)
+
+#### 4.4.4 Secrets 등록 방법
+
+**1. GitHub 웹 인터페이스**:
+```
+Repository → Settings → Secrets and variables → Actions → New repository secret
+```
+
+**2. GitHub CLI 사용**:
+```bash
+# GitHub CLI로 Secret 등록
+gh secret set EC2_HOST --body "13.125.xxx.xxx"
+gh secret set EC2_USERNAME --body "ubuntu"
+
+# 파일에서 읽어 등록
+gh secret set EC2_SSH_KEY < ~/.ssh/id_rsa
+```
+
+**3. 등록 확인**:
+```bash
+# 등록된 Secret 목록 확인 (값은 표시되지 않음)
+gh secret list
+```
+
+#### 4.4.5 환경 변수 관리 전략
+
+**서버에 저장되는 환경 변수** (민감 정보):
+
+배포 대상 서버에 직접 파일로 저장하며, 배포 스크립트가 이를 참조한다.
+
+| 컴포넌트 | 경로 | 설명 |
+|---------|------|------|
+| Frontend | `/home/ubuntu/doctori/frontend/.env.production` | Next.js 환경 변수 |
+| Backend | `/home/ubuntu/doctori/backend/config/application-prod.yml` | Spring Boot 설정 |
+| AI Server | `/home/ubuntu/doctori/ai/config/.env.production` | FastAPI 환경 변수 |
+
+**주의**: 환경 변수 파일은 GitHub에 **절대 커밋하지 않으며**, `.gitignore`에 등록한다.
+
+**워크플로우에서 사용하는 Secrets** (인프라 접근):
+
+GitHub Secrets에 저장하며, 배포 프로세스 실행 시에만 사용한다.
+
+```yaml
+# 워크플로우에서 Secret 사용 예시
+- name: Copy artifact to server
+  uses: appleboy/scp-action@v0.1.7
+  with:
+    host: ${{ secrets.EC2_HOST }}        # GitHub Secret
+    username: ${{ secrets.EC2_USERNAME }} # GitHub Secret
+    key: ${{ secrets.EC2_SSH_KEY }}      # GitHub Secret
+```
+
+#### 4.4.6 보안 권장사항
+
+**SSH Key 관리**:
+- 배포 전용 SSH Key를 별도로 생성하여 사용
+- Key 유출 시 즉시 폐기하고 새로운 Key로 교체
+- EC2의 `authorized_keys`에서 해당 Key만 삭제하면 접근 차단
+
+**권한 최소화**:
+- 배포 사용자(`ubuntu`)는 필요한 디렉토리에만 쓰기 권한 부여
+- `sudo` 권한 불필요 (애플리케이션 배포는 일반 사용자 권한으로 충분)
+
+**주기적 검토**:
+- 사용하지 않는 Secret 정리
+- SSH Key 주기적 갱신 (3~6개월)
+- 배포 로그에서 민감 정보 노출 여부 확인
+
+---
+
 ## 5. GitHub Actions 워크플로우 코드
+
+> **참고**: 아래 워크플로우 코드를 사용하기 전에 반드시 **4.4 GitHub Secrets 관리 및 보안** 섹션을 참고하여
+> 필요한 Secrets를 먼저 등록해야 합니다.
 
 ### 5.1 Frontend CD 워크플로우
 
@@ -1087,4 +1235,143 @@ jobs:
             echo "❌ AI Server deployment failed"
           fi
 ```
+
+### 5.4 워크플로우 파일 배치 방법
+
+생성된 3개의 워크플로우 YAML 파일을 프로젝트의 `.github/workflows/` 디렉토리에 배치한다.
+
+**디렉토리 구조**:
+```
+your-repository/
+├── .github/
+│   └── workflows/
+│       ├── cd-pipeline-frontend.yml
+│       ├── cd-pipeline-backend.yml
+│       └── cd-pipeline-ai.yml
+├── frontend/
+├── backend/
+└── ai/
+```
+
+**배치 명령어**:
+```bash
+# 프로젝트 루트에서 실행
+mkdir -p .github/workflows
+
+# 워크플로우 파일 생성 (위의 코드 복사)
+# 예: vim .github/workflows/cd-pipeline-frontend.yml
+
+# Git에 추가 및 커밋
+git add .github/workflows/
+git commit -m "feat: add CD pipelines for Frontend, Backend, AI"
+git push origin main
+```
+
+---
+
+## 6. 결론 및 향후 계획
+
+### 6.1 의사결정 요약
+
+본 ADR에서는 Doctori 프로젝트의 CD(지속적 배포) 파이프라인 구축 전략을 다음과 같이 결정하였다.
+
+**핵심 결정사항**:
+1. **CD 도구**: GitHub Actions (CI와 통합하여 단일 도구로 운영)
+2. **배포 전략**: Recreate 방식 (단일 인스턴스 환경에 최적화)
+3. **배포 범위**: 컴포넌트별 독립 파이프라인 (Frontend / Backend / AI Server)
+4. **트리거**: `main` 브랜치 merge 시 자동 배포 (Continuous Deployment)
+5. **복구 메커니즘**: 아티팩트 기반 자동 롤백
+
+### 6.2 기대 효과
+
+**1. 배포 자동화로 인한 운영 효율 향상**
+- 수동 배포 시간 절감: 평균 20분 → 5분 이내
+- 배포 실수 방지: 표준화된 절차로 일관성 확보
+- 야간/주말 배포 가능: 사람이 직접 개입할 필요 없음
+
+**2. 안정성 및 신뢰성 확보**
+- 자동 헬스체크: 배포 실패 즉시 감지
+- 자동 롤백: 1분 이내 이전 버전 복구
+- 배포 이력 추적: GitHub Actions 로그로 모든 배포 기록
+
+**3. 개발 생산성 향상**
+- 빠른 피드백: 코드 변경 후 5분 내 운영 반영
+- 배포 부담 감소: 언제든 안심하고 배포 가능
+- 책임 분산: 개발자 누구나 main merge로 배포 가능
+
+### 6.3 현재 제약사항 및 한계
+
+**1. 서비스 중단 (Downtime)**
+- Recreate 방식의 구조적 한계로 15~60초 서비스 중단 발생
+- MVP 단계에서는 허용 가능하나, 트래픽 증가 시 개선 필요
+- **대응**: 사용자 영향이 적은 시간대 배포 + Nginx 점검 페이지
+
+**2. 단일 서버 환경**
+- 배포 중 전체 서비스 불가
+- 서버 장애 시 복구 지점 없음 (SPOF, Single Point of Failure)
+- **향후**: 다중 인스턴스 구성 시 Rolling Update 또는 Blue/Green 전환
+
+**3. 제한된 모니터링**
+- 배포 성공/실패는 GitHub Actions 로그로만 확인 가능
+- 애플리케이션 레벨 메트릭 미수집
+- **향후**: Prometheus + Grafana 도입 검토
+
+### 6.4 향후 개선 계획
+
+#### Phase 1: 단기 개선 (1~2개월)
+- [ ] **배포 알림 추가**: Slack/Discord 연동으로 배포 상태 실시간 알림
+- [ ] **환경 변수 중앙화**: AWS Systems Manager Parameter Store 도입 검토
+- [ ] **로그 통합**: CloudWatch Logs 또는 ELK Stack 구축
+
+#### Phase 2: 중기 개선 (3~6개월)
+- [ ] **스테이징 환경 구성**: Dev / Staging / Production 분리
+- [ ] **무중단 배포 전환**: Rolling Update 또는 Blue/Green 전략 도입
+- [ ] **자동화 테스트 확대**: E2E 테스트 추가 및 배포 전 실행
+
+#### Phase 3: 장기 고도화 (6개월 이상)
+- [ ] **컨테이너화**: Docker + Kubernetes 기반 배포로 전환
+- [ ] **APM 도입**: 애플리케이션 성능 모니터링 (New Relic, DataDog 등)
+- [ ] **카나리 배포**: 일부 트래픽만 신버전 노출하여 점진적 검증
+
+### 6.5 성공 기준 (Success Metrics)
+
+본 CD 파이프라인의 효과를 다음 지표로 측정한다:
+
+| 지표 | 현재 (수동 배포) | 목표 (CD 도입 후) | 측정 방법 |
+|-----|----------------|-----------------|----------|
+| 배포 소요 시간 | 20분 | 5분 이하 | GitHub Actions 실행 시간 |
+| 배포 실패율 | 30% (추정) | 10% 이하 | 실패한 배포 / 전체 배포 |
+| 평균 복구 시간 (MTTR) | 30분 | 1분 이하 | 롤백 완료까지 시간 |
+| 배포 빈도 | 주 1~2회 | 일 1~2회 | main 브랜치 merge 횟수 |
+| 배포 관련 인시던트 | 월 2~3건 | 월 1건 이하 | 배포로 인한 장애 발생 |
+
+### 6.6 검토 및 재평가 시점
+
+본 ADR은 다음 상황 발생 시 재검토한다:
+
+1. **서비스 중단으로 인한 사용자 불만 증가**
+   - 배포 Downtime이 사용자 경험에 부정적 영향
+   - 무중단 배포 전략으로 전환 검토
+
+2. **배포 빈도 급증**
+   - 일 5회 이상 배포 시 현재 전략의 한계 도달
+   - 더 빠르고 안정적인 배포 방법 필요
+
+3. **인프라 확장**
+   - 다중 인스턴스 구성 시 Rolling Update 필수
+   - 로드밸런서 도입 시 Blue/Green 전략 고려
+
+4. **배포 실패율 10% 초과 지속**
+   - 배포 프로세스 자체에 문제 존재
+   - 근본 원인 분석 및 프로세스 개선 필요
+
+---
+
+## 참고 문서
+
+- [ADR-001: Big Bang Deployment](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR-001-Big-Bang)
+- [ADR-002: CI Pipeline](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR-002-CI-Pipeline)
+- [GitHub Actions Documentation](https://docs.github.com/en/actions)
+- [GitHub Actions: Using secrets](https://docs.github.com/en/actions/security-guides/using-secrets-in-github-actions)
+- [Deployment Strategies](https://www.plutora.com/blog/deployment-strategies-6-explained-in-depth)
 
