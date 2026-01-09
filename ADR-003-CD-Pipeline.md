@@ -523,69 +523,35 @@ GitHub Secrets에 저장하며, 배포 프로세스 실행 시에만 사용한�
 name: CD - Frontend (Next.js)
 
 on:
-  push:
+  workflow_run:
+    workflows: ["Frontend CI"]
+    types:
+      - completed
     branches:
       - main
-    paths:
-      - 'frontend/**'
   workflow_dispatch:
 
 env:
   DEPLOY_PATH: /home/ubuntu/doctori/frontend
-  ARTIFACT_NAME: frontend-build
+  ARTIFACT_NAME: frontend-build-${{ github.sha }}
   SERVICE_NAME: doctori-frontend
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install dependencies
-        working-directory: frontend
-        run: npm ci
-
-      - name: Build Next.js application
-        working-directory: frontend
-        run: npm run build
-        env:
-          NODE_ENV: production
-
-      - name: Create deployment artifact
-        working-directory: frontend
-        run: |
-          tar -czf ${{ env.ARTIFACT_NAME }}.tar.gz \
-            .next \
-            package.json \
-            package-lock.json \
-            public \
-            next.config.js
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: frontend/${{ env.ARTIFACT_NAME }}.tar.gz
-          retention-days: 7
-
   deploy:
-    needs: build
     runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
 
     steps:
-      - name: Download artifact
-        uses: actions/download-artifact@v4
+      - name: Download CI artifact
+        uses: dawidd6/action-download-artifact@v2
         with:
-          name: ${{ env.ARTIFACT_NAME }}
+          workflow: frontend-ci.yml
+          run_id: ${{ github.event.workflow_run.id }}
+          name: frontend-build-${{ github.event.workflow_run.head_sha }}
+
+      - name: Rename artifact for deployment
+        run: |
+          mv frontend-build-*.tar.gz frontend-build.tar.gz
 
       - name: Copy artifact to server
         uses: appleboy/scp-action@v0.1.7
@@ -593,7 +559,7 @@ jobs:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
-          source: ${{ env.ARTIFACT_NAME }}.tar.gz
+          source: frontend-build.tar.gz
           target: /tmp/
 
       - name: Deploy to EC2
@@ -617,7 +583,7 @@ jobs:
 
             # 새 릴리즈 디렉토리 생성 및 아티팩트 압축 해제
             mkdir -p ${RELEASE_DIR}
-            tar -xzf /tmp/${{ env.ARTIFACT_NAME }}.tar.gz -C ${RELEASE_DIR}
+            tar -xzf /tmp/frontend-build.tar.gz -C ${RELEASE_DIR}
 
             # 환경 변수 파일 복사 (기존에 설정된 경우)
             if [ -f ${{ env.DEPLOY_PATH }}/current/.env.production ]; then
@@ -676,7 +642,7 @@ jobs:
             fi
 
             # 임시 파일 정리
-            rm -f /tmp/${{ env.ARTIFACT_NAME }}.tar.gz
+            rm -f /tmp/frontend-build.tar.gz
 
             echo "=== Frontend Deployment Complete ==="
 
@@ -696,72 +662,36 @@ jobs:
 name: CD - Backend (Spring Boot)
 
 on:
-  push:
+  workflow_run:
+    workflows: ["Backend CI"]
+    types:
+      - completed
     branches:
       - main
-    paths:
-      - 'backend/**'
   workflow_dispatch:
 
 env:
   DEPLOY_PATH: /home/ubuntu/doctori/backend
-  ARTIFACT_NAME: backend-build
   SERVICE_NAME: doctori-backend
   JAR_NAME: doctori-backend.jar
 
 jobs:
-  build:
+  deploy:
     runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup JDK 21
-        uses: actions/setup-java@v4
+      - name: Download CI artifact
+        uses: dawidd6/action-download-artifact@v2
         with:
-          distribution: 'temurin'
-          java-version: '21'
-          cache: 'gradle'
+          workflow: backend-ci.yml
+          run_id: ${{ github.event.workflow_run.id }}
+          name: backend-jar-${{ github.event.workflow_run.head_sha }}
 
-      - name: Grant execute permission for gradlew
-        working-directory: backend
-        run: chmod +x gradlew
-
-      - name: Build with Gradle
-        working-directory: backend
-        run: ./gradlew clean build -x test
-        env:
-          GRADLE_OPTS: '-Dorg.gradle.daemon=false'
-
-      - name: Rename JAR file
-        working-directory: backend
-        run: |
-          mv build/libs/*.jar build/libs/${{ env.JAR_NAME }}
-
-      - name: Create deployment artifact
-        working-directory: backend
+      - name: Rename artifact for deployment
         run: |
           mkdir -p artifact
-          cp build/libs/${{ env.JAR_NAME }} artifact/
-          tar -czf ${{ env.ARTIFACT_NAME }}.tar.gz -C artifact .
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: backend/${{ env.ARTIFACT_NAME }}.tar.gz
-          retention-days: 7
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Download artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
+          mv *.jar artifact/${{ env.JAR_NAME }}
 
       - name: Copy artifact to server
         uses: appleboy/scp-action@v0.1.7
@@ -769,7 +699,7 @@ jobs:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
-          source: ${{ env.ARTIFACT_NAME }}.tar.gz
+          source: artifact/${{ env.JAR_NAME }}
           target: /tmp/
 
       - name: Deploy to EC2
@@ -792,9 +722,9 @@ jobs:
             TIMESTAMP=$(date +%Y%m%d_%H%M%S)
             RELEASE_DIR=${{ env.DEPLOY_PATH }}/releases/release_${TIMESTAMP}
 
-            # 새 릴리즈 디렉토리 생성 및 아티팩트 압축 해제
+            # 새 릴리즈 디렉토리 생성 및 JAR 파일 복사
             mkdir -p ${RELEASE_DIR}
-            tar -xzf /tmp/${{ env.ARTIFACT_NAME }}.tar.gz -C ${RELEASE_DIR}
+            cp /tmp/artifact/${{ env.JAR_NAME }} ${RELEASE_DIR}/${{ env.JAR_NAME }}
 
             # 환경 변수 파일 복사 (application.yml, application-prod.yml 등)
             if [ -f ${{ env.DEPLOY_PATH }}/config/application-prod.yml ]; then
@@ -896,7 +826,7 @@ jobs:
                 ls -t | tail -n +4 | xargs -r rm -rf
 
                 # 임시 파일 정리
-                rm -f /tmp/${{ env.ARTIFACT_NAME }}.tar.gz
+                rm -f /tmp/artifact/${{ env.JAR_NAME }}
 
                 echo "=== Backend Deployment Complete ==="
                 exit 0
@@ -943,77 +873,34 @@ jobs:
 name: CD - AI Server (FastAPI)
 
 on:
-  push:
+  workflow_run:
+    workflows: ["AI Server CI"]
+    types:
+      - completed
     branches:
       - main
-    paths:
-      - 'ai/**'
   workflow_dispatch:
 
 env:
-  DEPLOY_PATH: /home/ubuntu/doctori/ai
-  ARTIFACT_NAME: ai-build
+  DEPLOY_PATH: /home/ubuntu/doctori/ai-server
   SERVICE_NAME: doctori-ai
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install Poetry
-        run: |
-          curl -sSL https://install.python-poetry.org | python3 -
-          echo "$HOME/.local/bin" >> $GITHUB_PATH
-
-      - name: Configure Poetry
-        working-directory: ai
-        run: |
-          poetry config virtualenvs.create false
-
-      - name: Export dependencies
-        working-directory: ai
-        run: |
-          poetry export -f requirements.txt --output requirements.txt --without-hashes
-
-      - name: Create deployment artifact
-        working-directory: ai
-        run: |
-          tar -czf ${{ env.ARTIFACT_NAME }}.tar.gz \
-            --exclude='__pycache__' \
-            --exclude='*.pyc' \
-            --exclude='.pytest_cache' \
-            --exclude='tests' \
-            --exclude='.venv' \
-            --exclude='*.egg-info' \
-            app \
-            requirements.txt \
-            pyproject.toml \
-            poetry.lock
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: ai/${{ env.ARTIFACT_NAME }}.tar.gz
-          retention-days: 7
-
   deploy:
-    needs: build
     runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
 
     steps:
-      - name: Download artifact
-        uses: actions/download-artifact@v4
+      - name: Download CI artifact
+        uses: dawidd6/action-download-artifact@v2
         with:
-          name: ${{ env.ARTIFACT_NAME }}
+          workflow: ai-server-ci.yml
+          run_id: ${{ github.event.workflow_run.id }}
+          name: ai-server-snapshot-${{ github.event.workflow_run.head_sha }}
+
+      - name: Create deployment package
+        run: |
+          tar -czf ai-server-snapshot.tar.gz app/ pyproject.toml poetry.lock
 
       - name: Copy artifact to server
         uses: appleboy/scp-action@v0.1.7
@@ -1021,7 +908,7 @@ jobs:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
-          source: ${{ env.ARTIFACT_NAME }}.tar.gz
+          source: ai-server-snapshot.tar.gz
           target: /tmp/
 
       - name: Deploy to EC2
@@ -1046,7 +933,7 @@ jobs:
 
             # 새 릴리즈 디렉토리 생성 및 아티팩트 압축 해제
             mkdir -p ${RELEASE_DIR}
-            tar -xzf /tmp/${{ env.ARTIFACT_NAME }}.tar.gz -C ${RELEASE_DIR}
+            tar -xzf /tmp/ai-server-snapshot.tar.gz -C ${RELEASE_DIR}
 
             # 환경 변수 파일 복사
             if [ -f ${{ env.DEPLOY_PATH }}/config/.env.production ]; then
@@ -1140,7 +1027,7 @@ jobs:
                 ls -t | tail -n +4 | xargs -r rm -rf
 
                 # 임시 파일 정리
-                rm -f /tmp/${{ env.ARTIFACT_NAME }}.tar.gz
+                rm -f /tmp/ai-server-snapshot.tar.gz
 
                 echo "=== AI Server Deployment Complete ==="
                 exit 0
@@ -1190,10 +1077,10 @@ your-repository/
 │   └── workflows/
 │       ├── cd-pipeline-frontend.yml
 │       ├── cd-pipeline-backend.yml
-│       └── cd-pipeline-ai.yml
+│       └── cd-pipeline-ai-server.yml
 ├── frontend/
 ├── backend/
-└── ai/
+└── ai-server/
 ```
 
 **배치 명령어**:
@@ -1209,7 +1096,6 @@ git add .github/workflows/
 git commit -m "feat: add CD pipelines for Frontend, Backend, AI"
 git push origin main
 ```
-
 ---
 
 ## 6. 결론 및 향후 계획
@@ -1314,7 +1200,4 @@ git push origin main
 
 - [ADR-001: Big Bang Deployment](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR-001-Big-Bang)
 - [ADR-002: CI Pipeline](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR-002-CI-Pipeline)
-- [GitHub Actions Documentation](https://docs.github.com/en/actions)
-- [GitHub Actions: Using secrets](https://docs.github.com/en/actions/security-guides/using-secrets-in-github-actions)
-- [Deployment Strategies](https://www.plutora.com/blog/deployment-strategies-6-explained-in-depth)
 
