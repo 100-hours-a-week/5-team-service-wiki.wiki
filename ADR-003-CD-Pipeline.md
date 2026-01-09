@@ -289,45 +289,39 @@ Recreate 방식은 단일 인스턴스 환경에서 자원 효율성과 단순�
 
 ## 4. CD 파이프라인
 
-```
-graph TB
-    subgraph Phase1["Phase 1: CI (GitHub Actions)"]
-        A1[Checkout Code] --> A2[Setup Java/Node]
-        A2 --> A3[Install Dependencies]
-        A3 --> A4[Run Tests]
-        A4 --> A5[Build Artifact]
-        A5 --> A6[Upload to GitHub]
+```mermaid
+graph LR
+    subgraph Phase1["🔨 CI: Build & Test"]
+        direction TB
+        A1[Checkout] --> A2[Setup]
+        A2 --> A3[Dependencies]
+        A3 --> A4[Test]
+        A4 --> A5[Build]
+        A5 --> A6[Upload Artifact]
     end
-
-    subgraph Phase2["Phase 2: CD Preparation"]
-        B1[Download Artifact from GitHub]
-        B2[Setup SSH Connection]
-        B3[Transfer JAR to EC2]
+    
+    subgraph Phase2["📦 CD: Prepare"]
+        direction TB
+        B1[Download] --> B2[SSH Connect]
+        B2 --> B3[Transfer JAR]
     end
-
-    subgraph Phase3["Phase 3: Deployment on EC2"]
-        C1[Backup Current JAR]
-        C2[Stop Running Service]
-        C3[Replace JAR File]
-        C4[Start New Service]
-        C5{Health Check /actuator/health}
-        
-        C5 -->|Success| C6[Deployment Complete]
-        C5 -->|Fail| C7[Restore Backup]
+    
+    subgraph Phase3["🚀 Deploy"]
+        direction TB
+        C1[Backup] --> C2[Stop Service]
+        C2 --> C3[Replace JAR]
+        C3 --> C4[Start Service]
+        C4 --> C5{Health Check}
+        C5 -->|✅ OK| C6[Complete]
+        C5 -->|❌ Fail| C7[Rollback]
         C7 --> C4
     end
-
-    A6 --> B1
-    B1 --> B2
-    B2 --> B3
-    B3 --> C1
-    C1 --> C2
-    C2 --> C3
-    C3 --> C4
-    C4 --> C5
-
-    style A5 fill:#e3f2fd
-    style C6 fill:#c8e6c9
-    style C7 fill:#ffcdd2
-    style C5 fill:#fff9c4
+    
+    Phase1 --> Phase2
+    Phase2 --> Phase3
+    
+    style A5 fill:#e3f2fd,stroke:#1976d2,stroke-width:2px
+    style C6 fill:#c8e6c9,stroke:#388e3c,stroke-width:2px
+    style C7 fill:#ffcdd2,stroke:#d32f2f,stroke-width:2px
+    style C5 fill:#fff9c4,stroke:#f57f17,stroke-width:2px
 ```
