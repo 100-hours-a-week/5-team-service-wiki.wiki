@@ -20,7 +20,7 @@
 디렉토리/파일 | 역할 | 비고
 -- | -- | --
 models/__init__.py | models 패키지 초기화 |  
-models/schemas/__init__.py | API 스키마 패키지 초기화 | Pydantic 스키마 묶음
+models/schemas/__init__.py | API 스키마 패키지 초기화 |
 models/schemas/recommendations_schema.py | 추천 관련 Request/Response 스키마 | 예: 추천 결과 적재 요청, 추천 리스트 응답
 models/schemas/quiz_schema.py | 퀴즈 생성 Request/Response 스키마 | remaining_count 포함
 models/schemas/discussion_topics_schema.py | 토론 주제 추천 Request/Response 스키마 | reports 입력, topic_no(1~3) 반환
@@ -45,7 +45,7 @@ services/book_report_validation_service.py | 독후감 검증 로직 | 반복/�
 파일 | 역할 | 담당 Endpoint
 -- | -- | --
 routers/__init__.py | routers 패키지 초기화 및 라우터 묶음(export) | 
-routers/recommendations_router.py | 추천 결과 적재(Push) 및 추천 관련 내부 API | POST /api/recommendations 등
+routers/recommendations_router.py | 추천 결과 적재(Push) 및 추천 관련 내부 API | POST /api/recommendations 
 routers/quiz_router.py | 퀴즈 생성 API | POST /api/quiz/generate
 routers/discussion_topics_router.py | 토론 주제 추천 API | POST /api/meeting-sessions/{id}/discussion-topics/generate
 routers/discussion_summary_router.py | 채팅 요약 API | POST /api/rooms/{room_id}/discussion-summary
