@@ -289,4 +289,30 @@ Recreate 방식은 단일 인스턴스 환경에서 자원 효율성과 단순�
 
 ## 4. CD 파이프라인
 
-<img width="860" height="331" alt="스크린샷 2026-01-09 오후 4 43 59" src="https://github.com/user-attachments/assets/c68f7fdb-4229-4bd7-8fb7-d91f5a34e8b1" />
+graph TD
+    %% 1단계: CI 구간
+    subgraph GitHub_Actions["GitHub Actions (CI/CD Runner)"]
+        A["1. 코드 푸시"] --> B["2. CI 빌드 및 테스트"]
+        B --> C["3. 아티팩트 업로드"]
+        C --> D["4. CD 실행 트리거"]
+    end
+
+    %% 2단계: CD 구간 (서버 접속 및 전송)
+    D -. "SSH / SCP" .-> E
+
+    subgraph EC2["Target Server (EC2)"]
+        E["5. 아티팩트 다운로드"] --> F["6. 기존 프로세스 종료"]
+        F --> G["7. 아티팩트 교체"]
+        G --> H["8. 신규 프로세스 실행"]
+        H --> I{"9. 헬스 체크"}
+
+        %% 성공 / 실패 경로
+        I -- "성공 (HTTP 200)" --> J["배포 완료"]
+        I -- "실패 (Timeout / Error)" --> K["롤백: 이전 아티팩트 재실행"]
+    end
+
+    %% 스타일
+    style A fill:#f9f,stroke:#333,stroke-width:2px
+    style J fill:#b7f7c2,stroke:#333,stroke-width:2px
+    style K fill:#f7b7b7,stroke:#333,stroke-width:2px,color:#000
+    style I fill:#fff4dd,stroke:#d4a017,stroke-width:2px
