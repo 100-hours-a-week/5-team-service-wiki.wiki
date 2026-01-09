@@ -288,3 +288,5 @@ Recreate 방식은 단일 인스턴스 환경에서 자원 효율성과 단순�
 ---
 
 ## 4. CD 파이프라인
+
+<img width="860" height="331" alt="스크린샷 2026-01-09 오후 4 43 59" src="https://github.com/user-attachments/assets/c68f7fdb-4229-4bd7-8fb7-d91f5a34e8b1" />
