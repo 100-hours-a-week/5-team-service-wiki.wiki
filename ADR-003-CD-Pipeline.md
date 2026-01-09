@@ -1,4 +1,4 @@
-# 독토리 – CI(지속적 통합) 파이프라인 구축
+# 독토리 – CD(지속적 배포) 파이프라인 구축
 
 # **📘 ADR (Architecture Decision Record)**
 
