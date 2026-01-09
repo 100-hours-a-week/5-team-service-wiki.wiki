@@ -13,205 +13,59 @@
 
 ---
 
-## 3-1. 모듈 간 인터페이스 설계
+## 3. MVC 구조
 
-### 1. API 요약
+### 3-1. Model
 
-| 구분 | Endpoint | 기능 |
-| --- | --- | --- |
-| Sync/Batch | `POST /api/internal/recommendations` | 추천 결과 적재 |
+디렉토리/파일 | 역할 | 비고
+-- | -- | --
+models/__init__.py | models 패키지 초기화 |  
+models/schemas/__init__.py | API 스키마 패키지 초기화 | Pydantic 스키마 묶음
+models/schemas/recommendations_schema.py | 추천 관련 Request/Response 스키마 | 예: 추천 결과 적재 요청, 추천 리스트 응답
+models/schemas/quiz_schema.py | 퀴즈 생성 Request/Response 스키마 | remaining_count 포함
+models/schemas/discussion_topics_schema.py | 토론 주제 추천 Request/Response 스키마 | reports 입력, topic_no(1~3) 반환
+models/schemas/discussion_summary_schema.py | 채팅 요약 Request/Response 스키마 | messages 입력, pro/con/issues/open_questions 반환
+models/schemas/book_report_schema.py | 독후감 검증 Request/Response 스키마 | status_after, rejection_reason 반환
+models/entities/__init__.py | DB 엔티티 패키지 초기화 | FastAPI에서 DB 저장 안 하면 비워둠
 
-### 2. 데이터 수집 (Pull Strategy)
+### 3-2. Service
 
-- 통신 방식: Direct DB Query (FastAPI → Spring MySQL).
-- 내용: 매주 월요일, FastAPI가 읽기 전용 계정으로 접속하여 유저 선호도 및 행동 로그 전량 추출.
+파일 | 역할 | 포함 로직
+-- | -- | --
+services/__init__.py | services 패키지 초기화 |  
+services/recommendations_service.py | 추천 배치/후보 추출/랭킹 결과 생성 | 임베딩, 벡터DB 검색, 랭킹 점수 계산, Top4 결과 생성
+services/quiz_service.py | 퀴즈 생성 로직 | 프롬프트 구성 → LLM 호출 → 50자/4지선다/정답 규칙 검증 → 응답 포맷팅
+services/discussion_topics_service.py | 토론 주제 3개 생성 로직 | 독후감 리스트 기반 주제 생성 → 3개 고정/중복 방지 → 응답 포맷팅
+services/discussion_summary_service.py | 채팅 요약 생성 로직 | 메시지 핵심 후보 추출 → 요약 생성 → 응답 포맷팅
+services/book_report_validation_service.py | 독후감 검증 로직 | 반복/성의 없는 글 1차 체크(선택) → LLM 검증 → 통과/반려 상태 반환
 
-### 3. 추천 결과 적재 (Push Strategy)
 
-- 통신 방식: REST API (HTTP POST, FastAPI → Spring).
-- 데이터 포맷: JSON
-- 예
+### 3-3. Router
 
-```json
-{
-  "rows": [
-    { "user_id": 505, "meeting_id": 101, "week_start_date": "2026-01-05", "rank": 1 },
-    { "user_id": 505, "meeting_id": 204, "week_start_date": "2026-01-05", "rank": 2 },
-    { "user_id": 505, "meeting_id": 55,  "week_start_date": "2026-01-05", "rank": 3 },
-    { "user_id": 505, "meeting_id": 12,  "week_start_date": "2026-01-05", "rank": 4 },
+파일 | 역할 | 담당 Endpoint
+-- | -- | --
+routers/__init__.py | routers 패키지 초기화 및 라우터 묶음(export) | 
+routers/recommendations_router.py | 추천 결과 적재(Push) 및 추천 관련 내부 API | POST /api/recommendations 등
+routers/quiz_router.py | 퀴즈 생성 API | POST /api/quiz/generate
+routers/discussion_topics_router.py | 토론 주제 추천 API | POST /api/meeting-sessions/{id}/discussion-topics/generate
+routers/discussion_summary_router.py | 채팅 요약 API | POST /api/rooms/{room_id}/discussion-summary
+routers/book_report_validation_router.py | 독후감 검증 API | POST /api/book-reports/{id}/validate
 
-    { "user_id": 506, "meeting_id": 88,  "week_start_date": "2026-01-05", "rank": 1 },
-    { "user_id": 506, "meeting_id": 12,  "week_start_date": "2026-01-05", "rank": 2 },
-    { "user_id": 506, "meeting_id": 311, "week_start_date": "2026-01-05", "rank": 3 },
-    { "user_id": 506, "meeting_id": 407, "week_start_date": "2026-01-05", "rank": 4 }
-  ]
-}
-```
 
-## 3-2. 모듈 간 인터페이스 설계 (추가 AI 기능 4종)
+### 3-4. Client
 
-### 1. API 요약
+#### 사용 이유
+- v1 -> v2 교체 시 공급자 교체가 쉬워짐 (Gemini → RunPod등)
+디렉토리/파일 | 역할 | 사용처/비고
+-- | -- | --
+clients/__init__.py | clients 패키지 초기화 |  
+clients/llm_client.py | LLM 호출 공통 인터페이스(추상화) | 서비스는 LLMClient.generate() 같은 단일 메서드만 사용
+clients/providers/__init__.py | Provider 패키지 초기화 | 공급자별 구현 모음
+clients/providers/gemini_provider.py | Gemini API 호출 구현 | 외부 API 방식
+clients/providers/runpod_provider.py | RunPod(직접 서빙 모델) 호출 구현 | vLLM/FastAPI 등 엔드포인트 호출
+clients/vector_client.py | 임베딩/벡터검색 클라이언트 | 추천 후보 검색용(임베딩 모델 + 벡터DB) — 추천 기능에서만 사용
+clients/spring_client.py | Spring 내부 API 호출 클라이언트 | (선택) 추천 결과 Push 등 내부 통신에 사용
 
-| 구분 | 호출 방향 | Endpoint | 기능 |
-|---|---|---|---|
-| AI | Spring → FastAPI | `POST /api/quiz/generate` | 퀴즈 생성(문제/4지선다/정답) + 일일 횟수 제한 |
-| AI | Spring → FastAPI | `POST /api/meeting-sessions/{meeting_session_id}/discussion-topics/generate` | 회차 독후감 기반 토론 주제 3개 생성 및 저장 |
-| AI | Spring → FastAPI | `POST /api/rooms/{room_id}/discussion-summary` | 채팅방 대화 요약(찬/반/쟁점/남은 질문) 생성 |
-| AI | Spring → FastAPI | `POST /api/book-reports/{report_id}/validate` | 독후감 검증(통과/반려) 결과 반환 |
-
----
-
-### 2. 데이터 수집 (Pull Strategy)
-
-> 실시간 AI 기능은 “필요한 최소 데이터”만 요청 바디로 전달하거나, 상황에 따라 FastAPI가 DB를 조회하여 보강합니다.
-
-- **통신 방식**: REST API 기반 (Spring → FastAPI)
-- **내용(기본 원칙)**  
-  - 퀴즈/주제/요약은 **프론트가 필요한 데이터만 전달**
-  - 검증은 `report_id` 기반으로 **Spring이 요청**하거나, 요청 바디로 `book_title + content`를 전달
-- **추가 고려**  
-  - 채팅 요약은 메시지 전체 전달 시 토큰이 폭증하므로 **최근 N개 + 핵심 메시지 top-k** 형태로 최소화 가능
-
----
-
-### 3. 처리 결과 반환 (Response Strategy)
-
-> 추천 결과 적재처럼 “Spring에 적재(Push)”하는 케이스는 아니고, **FastAPI가 생성/검증 결과를 즉시 응답**하는 구조입니다.  
-> 단, 토론 주제는 생성 후 `meeting_session_discussion_topic`에 저장된 row를 반환합니다.
-
-- **통신 방식**: REST API (HTTP Response, FastAPI → Frontend/Spring)
-- **데이터 포맷**: JSON
-- **공통 응답 정책**  
-  - 성공: `status: "success"` + `data: {...}`
-  - 실패: `status: "error"` + `message`
-  - 제한 초과: `429` + `status: "limit_exceeded"`
-
----
-
-### 4. Request/Response 예시 (4개 API)
-
-4-1. 퀴즈 생성 (Spring → FastAPI)
-
-**Request (JSON)**
-
-```json
-{
-  "room_id": 10,
-  "user_id": 505,
-  "title": "1984",
-  "author": "조지 오웰"
-}
-```
-Response (200 OK)
-
-```json
-{
-  "status": "success",
-  "remaining_count": 14,
-  "data": {
-    "quiz": {
-      "room_id": 10,
-      "question": "소설 '1984'에서 모든 시민을 감시하는 가상의 통치자는?",
-      "correct_choice_number": 1
-    },
-    "quiz_choices": [
-      { "room_id": 10, "choice_number": 1, "choice_text": "빅 브라더" },
-      { "room_id": 10, "choice_number": 2, "choice_text": "오브라이언" },
-      { "room_id": 10, "choice_number": 3, "choice_text": "골드스타인" },
-      { "room_id": 10, "choice_number": 4, "choice_text": "윈스턴 스미스" }
-    ]
-  }
-}
-```
-Response (429 Too Many Requests)
-```json
-{
-  "status": "limit_exceeded",
-  "remaining_count": 0,
-  "message": "일일 퀴즈 추천 횟수를 초과하였습니다."
-}
-```
-4-2. 토론 주제 추천 (Spring → FastAPI)
-Request (JSON)
-```json
-{
-  "reports": [
-    { "id": 9001, "content": "이 책은 주인공이 밝은 세계와 어두운 세계 사이에서..." },
-    { "id": 9002, "content": "나는 특히 '새는 알에서 나오려고 투쟁한다'라는 문장이..." }
-  ]
-}
-```
-Response (200 OK, DB row 반환)
-```json
-{
-  "status": "success",
-  "meeting_session_id": 10,
-  "data": {
-    "topics": [
-      { "id": 501, "meeting_session_id": 10, "topic_no": 1, "topic": "‘알’은 무엇을 상징하나요?", "source": "AI" },
-      { "id": 502, "meeting_session_id": 10, "topic_no": 2, "topic": "밝은 세계/어두운 세계를 가르는 기준은 무엇인가요?", "source": "AI" },
-      { "id": 503, "meeting_session_id": 10, "topic_no": 3, "topic": "선과 악을 함께 본다는 관점은 선택을 어떻게 바꾸나요?", "source": "AI" }
-    ]
-  }
-}
-```
-4-3. 채팅 요약 (Spring → FastAPI)
-Request (JSON)
-```json
-{
-  "session_id": "sess_20260106_01",
-  "topic": "AI가 토론을 중재하는 기능의 장단점",
-  "messages": [
-    {
-      "id": 1001,
-      "sender_id": 101,
-      "text_message": "AI가 끼어들면 흐름이 끊길 수도 있지 않을까?",
-      "created_at": "2026-01-06T20:10:01+09:00"
-    },
-    {
-      "id": 1002,
-      "sender_id": 102,
-      "text_message": "오히려 대화가 멈췄을 때 주제를 던져주면 도움이 될 것 같아.",
-      "created_at": "2026-01-06T20:10:20+09:00"
-    }
-  ]
-}
-```
-Response (200 OK)
-```json
-{
-  "status": "success",
-  "room_id": 10,
-  "session_id": "sess_20260106_01",
-  "summary": {
-    "pro": ["..."],
-    "con": ["..."],
-    "issues": ["..."],
-    "open_questions": ["..."]
-  }
-}
-```
-4-4. 독후감 검증 (Spring → FastAPI)
-Request (JSON)
-```json
-{
-  "user_id": 505,
-  "meeting_session_id": 10,
-  "book_title": "데미안",
-  "content": "헤르만 헤세의 '데미안'은 ..."
-}
-```
-Response (200 OK)
-```json
-{
-  "status": "success",
-  "id": 9001,
-  "user_id": 505,
-  "meeting_session_id": 10,
-  "status_after": "SUBMITTED",
-  "rejection_reason": null
-}
-```
 ## 4. 모듈화로 기대되는 효과와 장점
 
 - 독립적 확장성: 연산량이 많은 모델 학습 시에만 RunPod(GPU)을 연동하여 인프라 비용 최적화.
