@@ -38,7 +38,7 @@
   - `main`: 프로덕션 배포 브랜치
   - `feature/*`: 기능 개발 브랜치
   - PR을 통한 main 브랜치 병합
-- **현재 배포 빈도**: 주 1~2회 (ADR-001 참조)
+- **현재 배포 빈도**: 주 1~2회 ([ADR-001](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR-001-Big-Bang) 참조)
 - **기술 스택**:
   - Backend: Spring Boot (Java 21), Gradle
   - Frontend: Next.js (React), npm
