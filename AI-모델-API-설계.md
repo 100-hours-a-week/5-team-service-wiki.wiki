@@ -46,9 +46,9 @@
 }
 ```
 
-## 2. AI 퀴즈 생성 및 제공 API (FastAPI → Frontend)
+## 2. AI 퀴즈 생성 및 제공 API (FastAPI → Spring)
 
-> 사용자가 **퀴즈 추천 버튼**을 클릭할 때, AI가 **도서 정보**를 기반으로 **50자 이내 퀴즈(문제/4지선다/정답)**를 생성하여 프론트엔드에 반환하는 API입니다.
+> 사용자가 **퀴즈 추천 버튼**을 클릭할 때, AI가 **도서 정보**를 기반으로 **50자 이내 퀴즈(문제/4지선다/정답)**를 생성하여 백엔드에 반환하는 API입니다.
 
 ---
 
@@ -58,7 +58,7 @@
 
 | 항목 | 내용 |
 | --- | --- |
-| 호출 주체 | Frontend |
+| 호출 주체 | Spring |
 | 수신 주체 | FastAPI |
 | Endpoint | `POST /api/quiz/generate` |
 | 목적 | 도서 기반 AI 퀴즈(문제, 4지선다 선택지, 정답) 생성 및 반환 |
@@ -130,7 +130,7 @@ Response Body Example (JSON)
   "message": "일일 퀴즈 추천 횟수를 초과하였습니다."
 }
 ```
-## 3. AI 토론 주제 추천 API (FastAPI → Frontend)
+## 3. AI 토론 주제 추천 API (FastAPI → Spring)
 
 > 사용자가 **토론 주제 추천 버튼**을 클릭할 때, AI(LLM)가 해당 회차에 제출된 **독후감(id, content)** 을 기반으로 **토론 주제 3개**를 생성하여 프론트엔드에 반환하는 API입니다.  
 > 생성된 주제는 DB 테이블 `meeting_session_discussion_topic`에 저장되며, `topic_no(1~3)`로 순서를 관리합니다.
@@ -141,7 +141,7 @@ Response Body Example (JSON)
 
 | 항목 | 내용 |
 | --- | --- |
-| 호출 주체 | Frontend |
+| 호출 주체 | Spring |
 | 수신 주체 | FastAPI |
 | Endpoint | `POST /api/meeting-sessions/{meeting_session_id}/discussion-topics/generate` |
 | 목적 | 회차별 토론 주제 3개 생성 및 저장 후 반환 |
@@ -221,7 +221,7 @@ Response Body Example (JSON)
 }
 ```
 
-# 4. 독후감 검증 API (AI Validation)
+## 4. 독후감 검증 API 
 
 > 독후감이 **실제로 책을 읽고 작성된 글인지**와 **의미 없는 반복/성의 없는 내용인지**를 검증하는 단계입니다.  
 > 검증 결과에 따라 `book_report.status`를 `SUBMITTED` 또는 `REJECTED`로 업데이트하며, 실패 시 `rejection_reason`을 저장합니다.
