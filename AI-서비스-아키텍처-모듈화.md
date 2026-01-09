@@ -54,9 +54,9 @@
 
 | 구분 | 호출 방향 | Endpoint | 기능 |
 |---|---|---|---|
-| Realtime AI | Frontend → FastAPI | `POST /api/quiz/generate` | 퀴즈 생성(문제/4지선다/정답) + 일일 횟수 제한 |
-| Realtime AI | Frontend → FastAPI | `POST /api/meeting-sessions/{meeting_session_id}/discussion-topics/generate` | 회차 독후감 기반 토론 주제 3개 생성 및 저장 |
-| Realtime AI | Frontend → FastAPI | `POST /api/rooms/{room_id}/discussion-summary` | 채팅방 대화 요약(찬/반/쟁점/남은 질문) 생성 |
+| Realtime AI | Spring → FastAPI | `POST /api/quiz/generate` | 퀴즈 생성(문제/4지선다/정답) + 일일 횟수 제한 |
+| Realtime AI | Spring → FastAPI | `POST /api/meeting-sessions/{meeting_session_id}/discussion-topics/generate` | 회차 독후감 기반 토론 주제 3개 생성 및 저장 |
+| Realtime AI | Spring → FastAPI | `POST /api/rooms/{room_id}/discussion-summary` | 채팅방 대화 요약(찬/반/쟁점/남은 질문) 생성 |
 | Validation/운영 | Spring → FastAPI | `POST /api/book-reports/{report_id}/validate` | 독후감 검증(통과/반려) 결과 반환 |
 
 ---
@@ -65,7 +65,7 @@
 
 > 실시간 AI 기능은 “필요한 최소 데이터”만 요청 바디로 전달하거나, 상황에 따라 FastAPI가 DB를 조회하여 보강합니다.
 
-- **통신 방식**: REST API 기반 (Frontend/Spring → FastAPI)
+- **통신 방식**: REST API 기반 (Spring → FastAPI)
 - **내용(기본 원칙)**  
   - 퀴즈/주제/요약은 **프론트가 필요한 데이터만 전달**
   - 검증은 `report_id` 기반으로 **Spring이 요청**하거나, 요청 바디로 `book_title + content`를 전달
@@ -90,7 +90,7 @@
 
 ### 4. Request/Response 예시 (4개 API)
 
-4-1. 퀴즈 생성 (Frontend → FastAPI)
+4-1. 퀴즈 생성 (Spring → FastAPI)
 
 **Request (JSON)**
 
@@ -131,7 +131,7 @@ Response (429 Too Many Requests)
   "message": "일일 퀴즈 추천 횟수를 초과하였습니다."
 }
 ```
-4-2. 토론 주제 추천 (Frontend → FastAPI)
+4-2. 토론 주제 추천 (Spring → FastAPI)
 Request (JSON)
 ```json
 {
@@ -155,7 +155,7 @@ Response (200 OK, DB row 반환)
   }
 }
 ```
-4-3. 채팅 요약 (Frontend → FastAPI)
+4-3. 채팅 요약 (Spring → FastAPI)
 Request (JSON)
 ```json
 {
