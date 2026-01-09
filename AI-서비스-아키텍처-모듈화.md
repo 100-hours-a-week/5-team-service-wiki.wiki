@@ -54,10 +54,10 @@
 
 | 구분 | 호출 방향 | Endpoint | 기능 |
 |---|---|---|---|
-| Realtime AI | Spring → FastAPI | `POST /api/quiz/generate` | 퀴즈 생성(문제/4지선다/정답) + 일일 횟수 제한 |
-| Realtime AI | Spring → FastAPI | `POST /api/meeting-sessions/{meeting_session_id}/discussion-topics/generate` | 회차 독후감 기반 토론 주제 3개 생성 및 저장 |
-| Realtime AI | Spring → FastAPI | `POST /api/rooms/{room_id}/discussion-summary` | 채팅방 대화 요약(찬/반/쟁점/남은 질문) 생성 |
-| Validation/운영 | Spring → FastAPI | `POST /api/book-reports/{report_id}/validate` | 독후감 검증(통과/반려) 결과 반환 |
+| AI | Spring → FastAPI | `POST /api/quiz/generate` | 퀴즈 생성(문제/4지선다/정답) + 일일 횟수 제한 |
+| AI | Spring → FastAPI | `POST /api/meeting-sessions/{meeting_session_id}/discussion-topics/generate` | 회차 독후감 기반 토론 주제 3개 생성 및 저장 |
+| AI | Spring → FastAPI | `POST /api/rooms/{room_id}/discussion-summary` | 채팅방 대화 요약(찬/반/쟁점/남은 질문) 생성 |
+| AI | Spring → FastAPI | `POST /api/book-reports/{report_id}/validate` | 독후감 검증(통과/반려) 결과 반환 |
 
 ---
 
