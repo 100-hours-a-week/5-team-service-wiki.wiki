@@ -213,7 +213,6 @@ Team (조직용) | 3,000분 | 2 GB | $4
 Enterprise | 50,000분 | 50 GB | $21
 
 
-<!-- notionvc: 20192550-4f0a-4643-8b24-b358a67cacb3 -->
 **아티팩트(Artifacts) 및 스토리지 규정**
 구분 | 주요 내용 | 비고
 -- | -- | --
@@ -223,7 +222,6 @@ Enterprise | 50,000분 | 50 GB | $21
 공유 범위 | 계정 내의 모든 비공개 저장소가 용량 공유 | 한 프로젝트에서 많이 쓰면 다른 쪽도 영향
 
 
-<!-- notionvc: 4cabbd7f-3d20-4ae4-8f96-8c85c8b7da67 -->
 - **출처:** [(https://github.com/pricing)](https://github.com/pricing) 및 (https://docs.github.com/en/actions/using-github-hosted-runners)
 
 ### Jenkins
@@ -248,7 +246,6 @@ Premium | $29 | 10,000분 | 고도화된 보안 스캔, 빠른 코드 리뷰 도
 Ultimate | $99 | 50,000분 | 전사적 보안 대시보드, 규정 준수 관리
 
 
-<!-- notionvc: 3b10fc08-1556-4767-a2cd-016901b4e4f6 -->
 - **출처:** [[GitLab External Repositories 문서](https://docs.gitlab.com/ee/ci/ci_cd_for_external_repos/)]
 
 ### CircleCI
