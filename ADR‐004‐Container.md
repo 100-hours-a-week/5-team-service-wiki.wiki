@@ -97,24 +97,155 @@
 
 ## **4. Alternative Solutions (문제별 대안 식별)**
 
-> 🧪 **Testable:** PoC, 실험 환경, 제한적 적용을 통해 효과 검증 가능  
-> 컨테이너는 여러 대안 중 하나로만 다룬다.
+본 섹션에서는 현재 운영 모델의 한계를 해결하기 위한 **여러 실행·배포 대안**을 식별하고,
+각 대안이 컨테이너 마이그레이션의 필요성을 정당화하는지 여부를 평가한다.
 
-### 4.1 배포/롤백 리스크에 대한 대안 🧪
-- 현 운영 모델 내 개선안:
-- 컨테이너 기반 접근:
+> ⚠️ 컨테이너는 본 섹션에서 **여러 대안 중 하나**로만 다룬다.  
+> 🧪 표시된 항목은 테스트 또는 실험을 통해 직접 검증 가능하다.
 
-### 4.2 환경 편차 문제에 대한 대안 🧪
-- 비컨테이너 접근:
-- 컨테이너 기반 접근:
+---
 
-### 4.3 장애 전파 문제에 대한 대안 🧪
-- 프로세스/VM 단위 격리:
-- 컨테이너 격리:
+### **4.1 실행 단위 및 격리 모델 비교** 🧪
+> **핵심 비교 대상 (1순위)**
 
-### 4.4 운영 자동화 개선 대안 🧪
-- 기존 도구 기반:
-- 컨테이너 기반 자동화:
+- 컨테이너 기반 실행
+- 프로세스 관리 도구 기반 실행 (systemd, supervisor 등)
+- VM 단위 격리
+
+**비교 목적**
+- 배포/롤백 안정성
+- 장애 전파 범위
+- 격리 수준
+- 운영 복잡도
+
+**ADR 연결 위치**
+- Problem Statement (3.1, 3.3)
+- Options Comparison (6)
+
+---
+
+### **4.2 컨테이너 이미지 빌드 도구 비교** 🧪
+> 컨테이너 선택 시에만 의미 있음
+
+- Docker
+- Buildah
+- Kaniko
+- Podman
+- Jib
+- ko
+- Cloud Native Buildpacks (pack CLI)
+- Buildpacks (Heroku / Paketo)
+
+**비교 목적**
+- CI/CD 연계성
+- 보안 (rootless, daemonless)
+- 빌드 캐시 효율
+- 로컬/CI 환경 일관성
+
+**ADR 연결 위치**
+- Problem Statement (3.1, 3.2)
+- Evaluation Criteria (5)
+
+---
+
+### **4.3 컨테이너 이미지 레지스트리 비교** 🧪
+> “컨테이너를 사용한다면 어디에 이미지를 저장할 것인가”
+
+- Amazon ECR
+- Docker Hub
+- ghcr.io
+- Google Artifact Registry
+- Azure Container Registry
+- Harbor
+- Quay
+- GitLab Container Registry
+
+**비교 목적**
+- 접근 제어 및 권한 관리
+- 보안 스캔 기능
+- CI/CD 통합 용이성
+- 비용 및 운영 부담
+
+**ADR 연결 위치**
+- Evaluation Criteria (5)
+- Options Comparison (6)
+
+---
+
+### **4.4 컨테이너 런타임 비교** ⚠️
+> **과도한 비교 주의 (선택적 조사)**
+
+- Docker Engine
+- containerd
+- CRI-O
+- runc
+- crun
+- gVisor
+- Kata Containers
+
+**비교 목적**
+- 격리 및 보안 수준
+- 성능 오버헤드
+- 운영 난이도
+
+> 본 항목은 **기본 런타임으로 충분한지 여부를 판단하는 수준**까지만 다루며,
+> 세부 런타임 선택은 본 ADR의 결론 범위에 포함하지 않는다.
+
+**ADR 연결 위치**
+- Security Consideration
+- Decision Status (7)
+
+---
+
+### **4.5 컨테이너 보안 및 이미지 스캐닝 도구 비교** 🧪
+> 컨테이너 도입 시 **보안 리스크 증가 여부** 판단의 핵심 근거
+
+- Trivy
+- Grype
+- Snyk
+- AWS ECR Image Scanning
+- Clair
+
+**비교 목적**
+- 취약점 탐지 범위
+- CI/CD 자동화 가능성
+- 운영 오버헤드
+- 기존 보안 프로세스와의 연계성
+
+**ADR 연결 위치**
+- Problem Statement (3.4)
+- Evaluation Criteria (5)
+- Options Comparison (6)
+
+---
+
+### **4.6 운영 책임 및 복잡도 관점 비교**
+> **도구 비교가 아닌 ‘운영 부담’ 평가**
+
+- 운영 주체 및 책임 범위
+- 장애 대응 난이도
+- 업데이트/패치 주기
+- 팀 역량 적합성
+
+**ADR 연결 위치**
+- Evaluation Criteria (5)
+- Decision Status (7)
+
+---
+
+## **[참고] 비교 항목 우선순위**
+
+### 반드시 검토
+- 4.1 실행 단위 및 격리 모델
+- 4.5 보안 및 이미지 스캐닝
+- 4.6 운영 책임 및 복잡도
+
+### 선택적 검토
+- 4.2 이미지 빌드 도구
+- 4.3 이미지 레지스트리
+
+### 과도해질 수 있음
+- 4.4 런타임 세부 비교
 
 ---
 
