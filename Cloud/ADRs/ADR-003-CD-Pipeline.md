@@ -313,226 +313,73 @@ Recreate 방식은 단일 인스턴스 환경에서 자원 효율성과 단순�
 **기대 효과**:
 - 빌드 시간(수 분)을 배포 시간에서 완전히 제거
 - 재기동 시간만으로 Downtime 제한 (약 10~30초)
-```bash
-# 배포 스크립트 예시
-echo "[$(date)] 아티팩트 다운로드 시작"
-scp ci-server:/artifacts/app-v1.2.3.jar /var/app/
-
-echo "[$(date)] 서비스 중지"
-systemctl stop app-service
-
-echo "[$(date)] 아티팩트 교체"
-mv /var/app/app-v1.2.3.jar /var/app/app.jar
-
-echo "[$(date)] 서비스 재시작"
-systemctl start app-service
-```
 
 #### 3.5.3 롤백 전략
 
-##### 3.5.3.1 이전 버전 아티팩트 보관
+##### 3.5.3.1 애플리케이션 및 DB 통합 롤백
 
-**목표**: 배포 실패를 재배포 문제가 아닌 **재실행 문제**로 한정
+**목표**: 배포 실패를 재배포 문제가 아닌 **재실행 문제**로 한정하고, 애플리케이션과 DB를 동시에 롤백하여 데이터 정합성 보장
 
 **구현 방식**:
-- 운영 서버에 최근 3개 버전의 아티팩트를 보관
-- 배포 실패 시 이전 버전 아티팩트를 **즉각 재실행**
+- GitHub Actions 아티팩트 저장소에 빌드된 아티팩트를 보관
+- 배포 전 DB 스냅샷을 자동 생성
+- 배포 실패 시 GitHub Actions에서 이전 버전 아티팩트를 다운로드하고 DB 스냅샷을 **동시에 복원**
 - 새로운 빌드 없이 즉시 롤백 가능
 
-**보관 정책**:
+**DB 스냅샷 보관 정책**:
 
 | 항목 | 내용 |
 |---|---|
-| 보관 위치 | `/var/app/releases/` |
-| 보관 개수 | 최근 3개 버전 |
-| 명명 규칙 | `app-{version}-{timestamp}.jar` |
-| 자동 정리 | 배포 성공 시 4번째 이전 버전 자동 삭제 |
-```bash
-# 롤백 스크립트 예시
-#!/bin/bash
-# scripts/rollback.sh
+| 보관 위치 | `/var/backups/db/` (운영 서버 로컬) |
+| 보관 개수 | 최근 2개 버전 (현재 + 이전) |
+| 명명 규칙 | `db_snapshot_{timestamp}_success.sql` |
+| 생성 시점 | DB 마이그레이션 수행 직전 |
+| 자동 정리 | 배포 성공 시 3번째 이전 스냅샷 자동 삭제 |
 
-RELEASES_DIR="/var/app/releases"
-PREVIOUS_VERSION=$(ls -t $RELEASES_DIR/*.jar | head -2 | tail -1)
+**롤백 시나리오별 대응**:
 
-echo "[$(date)] 롤백 시작: $PREVIOUS_VERSION"
-
-systemctl stop app-service
-cp $PREVIOUS_VERSION /var/app/app.jar
-systemctl start app-service
-
-echo "[$(date)] 롤백 완료"
-```
-
-##### 3.5.3.2 DB 스냅샷 연계
-
-배포 실패 시 애플리케이션 롤백과 함께 **DB 스냅샷 복원**을 연계하여 데이터 정합성을 보장한다.
-
-(상세 내용은 **3.4 DB 스냅샷 및 롤백 전략** 참조)
-
-#### 3.5.4 배포 검증 전략
-
-##### 3.5.4.1 즉시 배포 성공 여부 판단
-
-**목표**: Recreate 방식의 리스크인 "중단 상태 지속"을 방지
-
-**검증 항목**:
-
-| 검증 대상 | 검증 방법 | 실패 시 조치 |
+| 시나리오 | 롤백 대상 | 데이터 정합성 보장 방법 |
 |---|---|---|
-| 프로세스 기동 여부 | `systemctl status` 확인 | 즉시 롤백 |
-| Health Check Endpoint | `/actuator/health` 응답 확인 | 즉시 롤백 |
-| 핵심 실행 로그 | 에러 로그 패턴 검색 | 즉시 롤백 |
-| 응답 시간 | 평균 응답 시간 < 500ms | 모니터링 알림 |
+| 마이그레이션 실패 | DB만 | DB 스냅샷 복원 |
+| 애플리케이션 기동 실패 | 애플리케이션 + DB | 1. 서비스 중지<br>2. DB 스냅샷 복원<br>3. GitHub Actions에서 이전 아티팩트 다운로드<br>4. 서비스 재시작 |
+| 배포 검증 실패 | 애플리케이션 + DB | 1. 서비스 중지<br>2. DB 스냅샷 복원<br>3. GitHub Actions에서 이전 아티팩트 다운로드<br>4. 서비스 재시작 |
 
-**검증 스크립트**:
-```bash
-#!/bin/bash
-# scripts/verify_deployment.sh
+**필요성**:
+- DB 마이그레이션을 포함한 배포가 실패할 경우, 애플리케이션만 롤백하면 **애플리케이션 버전과 DB 스키마 간 불일치** 발생
+- 데이터 정합성 보장을 위해 애플리케이션과 DB를 **원자적으로 동시 복원**
 
-MAX_RETRY=30
-RETRY_INTERVAL=2
+**배포 전 백업 절차**:
 
-echo "[$(date)] 배포 검증 시작"
+1. **CI 단계**: GitHub Actions에서 빌드된 아티팩트를 자동 저장
+2. **CD 시작 전**: 운영 서버에서 DB 스냅샷 생성 (마이그레이션 직전)
+3. **버전 기록**: 배포되는 아티팩트의 GitHub Actions Run ID 기록
+4. **백업 파일 페어링**: 아티팩트 버전과 DB 스냅샷을 타임스탬프로 연계 관리
 
-# 1. 프로세스 상태 확인
-if ! systemctl is-active --quiet app-service; then
-  echo "[$(date)] ❌ 프로세스 기동 실패"
-  ./scripts/rollback.sh
-  exit 1
-fi
+**롤백 실행 절차**:
 
-# 2. Health Check 확인
-for i in $(seq 1 $MAX_RETRY); do
-  HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/actuator/health)
-  
-  if [ "$HTTP_CODE" == "200" ]; then
-    echo "[$(date)] ✅ Health Check 통과"
-    break
-  fi
-  
-  echo "[$(date)] Health Check 대기 중... ($i/$MAX_RETRY)"
-  sleep $RETRY_INTERVAL
-  
-  if [ $i -eq $MAX_RETRY ]; then
-    echo "[$(date)] ❌ Health Check 실패"
-    ./scripts/rollback.sh
-    exit 1
-  fi
-done
+1. **이전 버전 식별**: GitHub Actions에서 가장 최근 성공한 빌드의 Run ID 확인
+2. **아티팩트 다운로드**: GitHub CLI를 사용하여 이전 버전 아티팩트 다운로드
+3. **서비스 중지**: 애플리케이ション 프로세스 종료
+4. **DB 복원**: 가장 최근 정상 스냅샷으로 복원 (2개 중 최신)
+5. **애플리케이션 복원**: 다운로드한 이전 버전 아티팩트 배포
+6. **서비스 재시작**: 복원된 환경으로 서비스 기동
+7. **정합성 검증**: DB 버전과 애플리케이션 버전 일치 확인
 
-# 3. 에러 로그 확인
-ERROR_COUNT=$(tail -100 /var/log/app/application.log | grep -c "ERROR\|Exception")
+**데이터 정합성 검증 항목**:
 
-if [ $ERROR_COUNT -gt 5 ]; then
-  echo "[$(date)] ⚠️  과도한 에러 로그 감지 ($ERROR_COUNT건)"
-  ./scripts/rollback.sh
-  exit 1
-fi
+- DB 연결 상태 확인
+- 마이그레이션 버전과 애플리케이션 버전 일치 여부
+- 필수 테이블 존재 여부
+- Health Check Endpoint 응답 확인
 
-echo "[$(date)] ✅ 배포 검증 완료"
-```
 
-#### 3.5.5 사용자 영향 최소화 전략
 
-##### 3.5.5.1 배포 시간대 관리
-
-**목표**: 아티팩트 기반 배포로 확보된 예측 가능한 재기동 시간을 전제로 사용자 영향 최소화
-
-**운영 원칙**:
-
-| 시간대 | 배포 정책 | 사유 |
-|---|---|---|
-| 평일 00:00 ~ 06:00 | 권장 배포 시간 | 사용자 트래픽 최소 |
-| 평일 09:00 ~ 18:00 | 긴급 배포만 허용 | 업무 시간대 영향 최소화 |
-| 주말/공휴일 | 일반 배포 가능 | 사용자 트래픽 감소 |
-
-**예측 가능한 Downtime**:
-- 일반 배포: 약 10~30초
-- 대규모 마이그레이션: 1~2분
-
-##### 3.5.5.2 점검 페이지 제공
-
-**목표**: 배포로 인한 서비스 중단 구간에서 502 에러 대신 '점검 중' 안내 페이지 제공
-
-**Nginx 설정**:
-```nginx
-# /etc/nginx/sites-available/default
-
-upstream backend {
-    server localhost:8080;
-}
-
-server {
-    listen 80;
-    
-    location / {
-        proxy_pass http://backend;
-        proxy_next_upstream error timeout http_502;
-        
-        # 502 에러 시 점검 페이지로 리다이렉트
-        error_page 502 503 504 /maintenance.html;
-    }
-    
-    location = /maintenance.html {
-        root /var/www/html;
-        internal;
-    }
-}
-```
-
-**점검 페이지 예시** (`/var/www/html/maintenance.html`):
-```html
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-    <meta charset="UTF-8">
-    <meta http-equiv="refresh" content="10">
-    <title>서비스 점검 중</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            text-align: center;
-            padding: 50px;
-            background: #f5f5f5;
-        }
-        .container {
-            max-width: 600px;
-            margin: 0 auto;
-            background: white;
-            padding: 40px;
-            border-radius: 8px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <h1>🔧 서비스 점검 중입니다</h1>
-        <p>더 나은 서비스 제공을 위해 잠시 점검 중입니다.</p>
-        <p>곧 정상 서비스가 재개될 예정이니 잠시만 기다려 주세요.</p>
-        <p><small>예상 소요 시간: 1분 이내</small></p>
-    </div>
-</body>
-</html>
-```
-
-**사용자 경험 개선 효과**:
-- 502 Bad Gateway 에러 대신 친화적인 안내 메시지 제공
-- 10초마다 자동 새로고침으로 서비스 재개 즉시 접속 가능
-- 예상 소요 시간 안내로 사용자 불안 감소
-
-#### 3.5.6 종합 대응 효과
-
-본 대응 전략을 통해 Recreate 방식의 구조적 단점(Downtime 발생)을 제거하지는 않지만, 현 인프라 조건에서 발생 가능한 리스크를 **가장 명확하게 통제 가능한 형태로 제한**하며 안정적인 배포 흐름을 유지한다.
-
-| 대응 전략 | 달성 목표 | 측정 지표 |
-|---|---|---|
-| 아티팩트 기반 배포 | Downtime 최소화 | 재기동 시간 < 30초 |
-| 이전 버전 보관 | 즉시 롤백 가능 | 롤백 소요 시간 < 1분 |
-| 배포 검증 자동화 | 배포 실패 조기 감지 | 검증 완료 시간 < 1분 |
-| 배포 시간대 관리 | 사용자 영향 최소화 | 심야 배포 비율 > 80% |
-| 점검 페이지 제공 | UX 보호 | 사용자 이탈률 감소 |
+**기대 효과**:
+- 배포 실패 시 애플리케이션과 DB를 **원자적으로 동시 롤백**
+- DB 마이그레이션 실패로 인한 **데이터 불일치 위험 제거**
+- 롤백 후 즉시 서비스 재개 가능 (예상 소요 시간: 2~3분, 아티팩트 다운로드 포함)
+- 새로운 빌드 없이 **즉각적인 재실행**으로 Downtime 최소화
+- 운영 서버 디스크 사용량 최적화 (DB 스냅샷 2개만 로컬 보관)
 
 ---
 
