@@ -230,6 +230,7 @@ concurrency:
 ###  3.4 CD 전략 선택 및 고려 사항
 
 #### 3.4.1 배포 전략 우선 순위 
+
 #### [최우선 순위] 가용 자원 보호 및 복구 안정성
 
 단일 인스턴스 환경에서 배포 과정이 운영 서비스의 자원을 침해하지 않도록, **배포 도구는 최소한의 CPU·메모리만 사용해야 한다.**
@@ -266,7 +267,7 @@ concurrency:
 | **Canary (카나리)** | 소수 트래픽에만 신버전 노출 후 검증되면 전체 전환함. | - 실제 사용자 기반 안정성 검증 가능<br>- 오류 발생 시 피해 최소화<br>- 상세 모니터링 데이터 확보 용이 | - 트래픽 제어 로직 매우 복잡<br>- 배포 및 검증 시간이 가장 김 |
 
 #### [최우선] 가용 자원 보호 및 복구 안정성
-단일 인스턴스 환경에서 추가 자원 점유 없이 배포가 가능한 전략은 Recreate 방식이 유일하다.
+단일 인스턴스 환경에서 추가 자원 점유 없이 배포가 가능한 전략은 Recreate, Blue/Green이 있다.
 Blue/Green과 Canary 방식은 배포 시점에 동일하거나 일부 중복된 자원을 추가로 요구하므로, 제한된 메모리 환경에서는 리스크가 존재한다.
 복구 관점에서는 Blue/Green과 Canary가 트래픽 전환만으로 즉각적인 롤백이 가능하다는 장점이 있으나, 이는 전제 조건으로 여유 자원을 요구한다.
 따라서 자원 제약이 강한 MVP·단일 서버 환경에서는 Recreate 방식이 가장 안정적인 선택이 된다.
@@ -290,37 +291,248 @@ Blue/Green과 Canary는 무중단 배포 및 사용자 영향 최소화를 목�
 
 ---
 
-#### **3.4.3 Recreate 방식의 단점 대응 전략**
+### 3.5 Recreate 방식의 단점 대응 전략
 
-Recreate 방식은 단일 인스턴스 환경에서 자원 효율성과 단순성을 확보할 수 있는 배포 전략이지만, 프로세스 재기동 과정에서 '일시적인 서비스 중단'이 발생한다는 구조적 한계를 가진다.
+#### 3.5.1 개요
 
-본 프로젝트에서는 해당 단점을 사전에 인지하고, **아티팩트 기반 배포 구조와 최소 개입 배포 절차**를 통해 Downtime을 예측 가능하고 통제 가능한 수준으로 관리하는 것을 목표로 한다.
+Recreate 방식은 단일 인스턴스 환경에서 자원 효율성과 단순성을 확보할 수 있는 배포 전략이지만, 프로세스 재기동 과정에서 **일시적인 서비스 중단(Downtime)**이 발생한다는 구조적 한계를 가진다.
 
-이를 위해 다음과 같은 대응 전략을 적용한다.
+본 프로젝트에서는 해당 단점을 사전에 인지하고, 다음과 같은 대응 전략을 통해 Downtime을 **예측 가능하고 통제 가능한 수준**으로 관리한다.
 
-- 배포 시점의 Downtime을 **빌드·패키징 시간과 분리**하기 위해,
-    
-    CI 단계에서 생성된 실행 아티팩트를 운영 서버에서 **즉시 실행하는 구조**를 유지한다.
-    
-- 배포 실패를 재배포 문제가 아닌 **재실행 문제로 한정**하기 위해,
-    
-    운영 서버에 이전 아티팩트를 보관하고 **즉각적인 재실행이 가능한 배포 흐름**을 구성한다.
-    
-- Recreate 방식의 리스크인 “중단 상태 지속”을 방지하기 위해,
-    
-    프로세스 기동 여부와 핵심 실행 로그를 기준으로 **배포 성공 여부를 즉시 판단**하도록 한다.
-    
-- 아티팩트 기반 배포로 확보된 **예측 가능한 재기동 시간**을 전제로,
-    
-    배포를 사용자 영향도가 낮은 시간대에 수행하여 Downtime을 **운영 변수로 관리**한다.
+#### 3.5.2 배포 시간 최소화 전략
 
-- 배포로 인해 서비스가 일시 중단되는 구간에는, Nginx에서 502 에러를 그대로 노출하지 않고 
-   
-   ‘점검 중’ 안내 페이지를 제공하여 사용자 경험(UX)을 보호하도록 구성한다.
-    
-    
+##### 3.5.2.1 아티팩트 기반 배포 구조
 
-본 대응 전략을 통해 Recreate 방식의 구조적 단점을 제거하지는 않지만, 현 인프라 조건에서 발생 가능한 리스크를 **가장 명확하게 통제 가능한 형태로 제한**하며 안정적인 배포 흐름을 유지한다.
+**목표**: 배포 시점의 Downtime을 빌드·패키징 시간과 분리
+
+**구현 방식**:
+- CI 단계에서 실행 가능한 아티팩트(JAR, Docker Image 등)를 미리 생성
+- 운영 서버에서는 사전 빌드된 아티팩트를 **즉시 실행**하는 구조 유지
+- 서버 재기동 시간만으로 Downtime을 제한
+
+**기대 효과**:
+- 빌드 시간(수 분)을 배포 시간에서 완전히 제거
+- 재기동 시간만으로 Downtime 제한 (약 10~30초)
+```bash
+# 배포 스크립트 예시
+echo "[$(date)] 아티팩트 다운로드 시작"
+scp ci-server:/artifacts/app-v1.2.3.jar /var/app/
+
+echo "[$(date)] 서비스 중지"
+systemctl stop app-service
+
+echo "[$(date)] 아티팩트 교체"
+mv /var/app/app-v1.2.3.jar /var/app/app.jar
+
+echo "[$(date)] 서비스 재시작"
+systemctl start app-service
+```
+
+#### 3.5.3 롤백 전략
+
+##### 3.5.3.1 이전 버전 아티팩트 보관
+
+**목표**: 배포 실패를 재배포 문제가 아닌 **재실행 문제**로 한정
+
+**구현 방식**:
+- 운영 서버에 최근 3개 버전의 아티팩트를 보관
+- 배포 실패 시 이전 버전 아티팩트를 **즉각 재실행**
+- 새로운 빌드 없이 즉시 롤백 가능
+
+**보관 정책**:
+
+| 항목 | 내용 |
+|---|---|
+| 보관 위치 | `/var/app/releases/` |
+| 보관 개수 | 최근 3개 버전 |
+| 명명 규칙 | `app-{version}-{timestamp}.jar` |
+| 자동 정리 | 배포 성공 시 4번째 이전 버전 자동 삭제 |
+```bash
+# 롤백 스크립트 예시
+#!/bin/bash
+# scripts/rollback.sh
+
+RELEASES_DIR="/var/app/releases"
+PREVIOUS_VERSION=$(ls -t $RELEASES_DIR/*.jar | head -2 | tail -1)
+
+echo "[$(date)] 롤백 시작: $PREVIOUS_VERSION"
+
+systemctl stop app-service
+cp $PREVIOUS_VERSION /var/app/app.jar
+systemctl start app-service
+
+echo "[$(date)] 롤백 완료"
+```
+
+##### 3.5.3.2 DB 스냅샷 연계
+
+배포 실패 시 애플리케이션 롤백과 함께 **DB 스냅샷 복원**을 연계하여 데이터 정합성을 보장한다.
+
+(상세 내용은 **3.4 DB 스냅샷 및 롤백 전략** 참조)
+
+#### 3.5.4 배포 검증 전략
+
+##### 3.5.4.1 즉시 배포 성공 여부 판단
+
+**목표**: Recreate 방식의 리스크인 "중단 상태 지속"을 방지
+
+**검증 항목**:
+
+| 검증 대상 | 검증 방법 | 실패 시 조치 |
+|---|---|---|
+| 프로세스 기동 여부 | `systemctl status` 확인 | 즉시 롤백 |
+| Health Check Endpoint | `/actuator/health` 응답 확인 | 즉시 롤백 |
+| 핵심 실행 로그 | 에러 로그 패턴 검색 | 즉시 롤백 |
+| 응답 시간 | 평균 응답 시간 < 500ms | 모니터링 알림 |
+
+**검증 스크립트**:
+```bash
+#!/bin/bash
+# scripts/verify_deployment.sh
+
+MAX_RETRY=30
+RETRY_INTERVAL=2
+
+echo "[$(date)] 배포 검증 시작"
+
+# 1. 프로세스 상태 확인
+if ! systemctl is-active --quiet app-service; then
+  echo "[$(date)] ❌ 프로세스 기동 실패"
+  ./scripts/rollback.sh
+  exit 1
+fi
+
+# 2. Health Check 확인
+for i in $(seq 1 $MAX_RETRY); do
+  HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/actuator/health)
+  
+  if [ "$HTTP_CODE" == "200" ]; then
+    echo "[$(date)] ✅ Health Check 통과"
+    break
+  fi
+  
+  echo "[$(date)] Health Check 대기 중... ($i/$MAX_RETRY)"
+  sleep $RETRY_INTERVAL
+  
+  if [ $i -eq $MAX_RETRY ]; then
+    echo "[$(date)] ❌ Health Check 실패"
+    ./scripts/rollback.sh
+    exit 1
+  fi
+done
+
+# 3. 에러 로그 확인
+ERROR_COUNT=$(tail -100 /var/log/app/application.log | grep -c "ERROR\|Exception")
+
+if [ $ERROR_COUNT -gt 5 ]; then
+  echo "[$(date)] ⚠️  과도한 에러 로그 감지 ($ERROR_COUNT건)"
+  ./scripts/rollback.sh
+  exit 1
+fi
+
+echo "[$(date)] ✅ 배포 검증 완료"
+```
+
+#### 3.5.5 사용자 영향 최소화 전략
+
+##### 3.5.5.1 배포 시간대 관리
+
+**목표**: 아티팩트 기반 배포로 확보된 예측 가능한 재기동 시간을 전제로 사용자 영향 최소화
+
+**운영 원칙**:
+
+| 시간대 | 배포 정책 | 사유 |
+|---|---|---|
+| 평일 00:00 ~ 06:00 | 권장 배포 시간 | 사용자 트래픽 최소 |
+| 평일 09:00 ~ 18:00 | 긴급 배포만 허용 | 업무 시간대 영향 최소화 |
+| 주말/공휴일 | 일반 배포 가능 | 사용자 트래픽 감소 |
+
+**예측 가능한 Downtime**:
+- 일반 배포: 약 10~30초
+- 대규모 마이그레이션: 1~2분
+
+##### 3.5.5.2 점검 페이지 제공
+
+**목표**: 배포로 인한 서비스 중단 구간에서 502 에러 대신 '점검 중' 안내 페이지 제공
+
+**Nginx 설정**:
+```nginx
+# /etc/nginx/sites-available/default
+
+upstream backend {
+    server localhost:8080;
+}
+
+server {
+    listen 80;
+    
+    location / {
+        proxy_pass http://backend;
+        proxy_next_upstream error timeout http_502;
+        
+        # 502 에러 시 점검 페이지로 리다이렉트
+        error_page 502 503 504 /maintenance.html;
+    }
+    
+    location = /maintenance.html {
+        root /var/www/html;
+        internal;
+    }
+}
+```
+
+**점검 페이지 예시** (`/var/www/html/maintenance.html`):
+```html
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="refresh" content="10">
+    <title>서비스 점검 중</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            padding: 50px;
+            background: #f5f5f5;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            padding: 40px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 서비스 점검 중입니다</h1>
+        <p>더 나은 서비스 제공을 위해 잠시 점검 중입니다.</p>
+        <p>곧 정상 서비스가 재개될 예정이니 잠시만 기다려 주세요.</p>
+        <p><small>예상 소요 시간: 1분 이내</small></p>
+    </div>
+</body>
+</html>
+```
+
+**사용자 경험 개선 효과**:
+- 502 Bad Gateway 에러 대신 친화적인 안내 메시지 제공
+- 10초마다 자동 새로고침으로 서비스 재개 즉시 접속 가능
+- 예상 소요 시간 안내로 사용자 불안 감소
+
+#### 3.5.6 종합 대응 효과
+
+본 대응 전략을 통해 Recreate 방식의 구조적 단점(Downtime 발생)을 제거하지는 않지만, 현 인프라 조건에서 발생 가능한 리스크를 **가장 명확하게 통제 가능한 형태로 제한**하며 안정적인 배포 흐름을 유지한다.
+
+| 대응 전략 | 달성 목표 | 측정 지표 |
+|---|---|---|
+| 아티팩트 기반 배포 | Downtime 최소화 | 재기동 시간 < 30초 |
+| 이전 버전 보관 | 즉시 롤백 가능 | 롤백 소요 시간 < 1분 |
+| 배포 검증 자동화 | 배포 실패 조기 감지 | 검증 완료 시간 < 1분 |
+| 배포 시간대 관리 | 사용자 영향 최소화 | 심야 배포 비율 > 80% |
+| 점검 페이지 제공 | UX 보호 | 사용자 이탈률 감소 |
 
 ---
 
