@@ -1,0 +1,1 @@
+[유저 플로우 차트 확인하기](https://www.figma.com/board/okNbpKLLRP6OFBxULHRese/5-team-work-space?node-id=462-870&t=HdvT9QOLDuNvs3pe-1)
