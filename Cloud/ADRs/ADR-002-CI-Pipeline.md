@@ -21,6 +21,57 @@
 
 ---
 
+## **📑 목차 (Table of Contents)**
+
+1. [Context (현재 상황과 제약)](#1-context-현재-상황과-제약)
+   - [서비스 현황](#서비스-현황)
+   - [개발 환경 및 팀 구성](#개발-환경-및-팀-구성)
+   - [현재 개발 프로세스의 문제점](#현재-개발-프로세스의-문제점)
+
+2. [Problem Statement (해결하려는 문제)](#2-problem-statement-해결하려는-문제)
+
+3. [Decision (우리가 선택한 방향)](#3-decision-우리가-선택한-방향)
+   - [3.1 CI 도구 선정](#31-ci-도구-선정)
+   - [3.2 CI 도구 서비스의 주요 특징](#32-ci-도구-서비스의-주요-특징)
+   - [3.3 개발 워크플로우 연속성](#33-개발-워크플로우github-연속성)
+   - [3.4 운영 효율성](#34-운영-효율성)
+
+4. [CI Pipeline Design (파이프라인 설계)](#4-ci-pipeline-design-파이프라인-설계)
+   - [파이프라인 플로우 다이어그램](#파이프라인-플로우-다이어그램)
+   - [파이프라인 단계 (Stages)](#파이프라인-단계-stages)
+   - [각 단계별 세부 사항](#각-단계별-세부-사항)
+
+5. [Rationale (왜 이 선택이 합리적인가)](#5-rationale-왜-이-선택이-합리적인가)
+   - [① GitHub Actions 선택의 핵심 근거](#-github-actions-선택의-핵심-근거-워크플로우-연속성)
+   - [② 현재 시점 빅뱅 배포와의 조화](#-현재-시점-빅뱅-배포와의-조화)
+   - [③ 정적 분석 도구 선정](#-정적-분석-도구-선정-단순함이-곧-유지보수성)
+   - [④ Feature 브랜치 CI 전략](#-feature-브랜치-ci-전략-테스트-제외-및-fast-pass-도입)
+   - [⑤ Shadow Mode 전략](#-shadow-mode-전략-속도와-품질의-균형)
+   - [⑥ 보안 스캔 미도입](#-보안-스캔-미도입-현실적-우선순위-설정)
+
+6. [Trade-offs (우리가 인지한 한계)](#6-trade-offs-우리가-인지한-한계)
+
+7. [Success Metrics (성공 지표)](#8-success-metrics-성공-지표)
+
+8. [Validation Plan (검증 계획)](#9-validation-plan-검증-계획)
+
+9. [Impact (기대 효과)](#10-impact-기대-효과)
+
+10. [Review Trigger (재검토 조건)](#11-review-trigger-재검토-조건)
+
+11. [Next Step (후속 계획)](#12-next-step-후속-계획)
+
+12. [Configuration Specifications (설정 명세)](#13-configuration-specifications-설정-명세)
+    - [Backend CI 설정](#핵심-설정-backend-ci-mainpr-브랜치용)
+    - [Frontend CI 설정](#핵심-설정-frontend-ci)
+    - [Feature 브랜치 CI 설정](#핵심-설정-feature-브랜치-ci-경량-검증)
+    - [AI Server CI 설정](#핵심-설정-ai-server-ci-mainpr-브랜치용)
+    - [Shadow Mode 구현 예제](#shadow-mode-구현-예제)
+
+13. [Related Documents](#related-documents)
+
+---
+
 ### **1. Context (현재 상황과 제약)**
 
 #### 서비스 현황
@@ -527,7 +578,93 @@ graph TB
 - 외부 도구 이동 없이 GitHub UI에서 모든 피드백 확인 가능
 - Actions 탭에서 실패 로그 즉시 접근
 
-#### 향후 확장 시점: 보안 취약점 검사 (SAST/SCA) 미도입 이유
+#### 향후 확장 시점: 품질/보안 도구 도입 전략 - "Shadow Mode & Gradual Enforcement"
+
+**핵심 원칙**: DevOps 팀의 리소스를 활용해 기술 부채를 **'추적'**하되, 개발 팀의 **'속도'**를 저해하지 않는다.
+
+우리는 전담 DevOps 인력을 활용하여 조기에 품질/보안 분석 도구를 도입한다. 단, 기능 개발 속도 저하를 방지하기 위해 아래와 같은 단계적 적용 정책을 따른다.
+
+##### Phase 1: 데이터 수집기 (Data Collection Mode)
+
+**목표**: 도구 연결 및 데이터 수집, 오탐 제거
+
+**적용 방식**:
+- 모든 분석 도구(SonarQube, Security Scanner 등)를 연결하되, 실패 시에도 파이프라인을 중단하지 않는다 (`continue-on-error: true`)
+- DevOps 팀은 수집된 데이터를 분석하여 오탐을 제거하고 룰셋을 최적화한다
+- 개발자에게는 빌드 성공/실패에 영향을 주지 않으므로 개발 속도 유지
+
+**종료 조건**:
+- 2주간 데이터 수집 완료
+- 오탐률 20% 이하로 룰셋 조정 완료
+- 주요 이슈 패턴 Top 10 식별
+
+**모니터링 메트릭**:
+- 도구별 발견 이슈 수 (Critical/High/Medium/Low)
+- 오탐률 (False Positive Rate)
+- 빌드 시간 영향도
+
+##### Phase 2: 권고기 (Advisory Mode)
+
+**목표**: 개발자 교육 및 기준 수립
+
+**적용 방식**:
+- PR 코멘트 등을 통해 개발자에게 리포트를 제공하되, 병합을 막지는 않는다
+- 팀 리드와 협의하여 '반드시 고쳐야 할 부채'의 기준을 수립한다
+- 개발자는 리포트를 참고하여 자율적으로 개선하되, 강제성은 없음
+
+**종료 조건**:
+- 개발자 피드백 수용률 70% 이상
+- Critical/High 이슈 평균 수정 시간 < 1 Sprint
+- 팀 전체가 리포트 형식에 익숙해짐
+
+**모니터링 메트릭**:
+- 개발자 이슈 수정률
+- PR 코멘트 대응 시간
+- 기술 부채 감소 추이
+
+##### Phase 3: 강제기 (Enforcement Mode) - 추후 결정
+
+**목표**: 치명적 이슈에 한하여 파이프라인 차단
+
+**적용 방식**:
+- Critical 이슈에 한하여 파이프라인을 중단시킨다
+- Medium/Low 이슈는 여전히 권고 사항으로 유지
+- 자동 수정 가능한 이슈는 제안 제공
+
+**전환 조건** (다음 중 모두 충족 시):
+- Critical 이슈 오탐률 < 5%
+- 개발팀 동의 (설문 또는 회의)
+- 최근 1개월간 Critical 이슈 평균 발생 < 주당 2건
+- 자동 수정 가능한 이슈 비율 > 60%
+
+**모니터링 메트릭**:
+- Critical 이슈 발생 빈도
+- 파이프라인 실패율 예상치
+- 개발자 만족도 (설문)
+
+##### DevOps 팀 모니터링 대시보드
+
+DevOps 팀은 다음 대시보드를 주간 단위로 검토:
+- 도구별 이슈 발견 추이
+- 오탐 케이스 누적 리스트
+- 개발자 피드백 (만족도, 불편 사항)
+- Phase 전환 준비도 평가
+
+##### 도구별 적용 우선순위
+
+**1. 먼저 적용 (빠른 ROI)**:
+- Linting (ESLint, Prettier, Checkstyle) - 즉시 강제 가능
+- Unit Test Coverage - Phase 2부터 임계값 설정
+
+**2. Shadow Mode 필요**:
+- SonarQube (복잡도, 중복 코드, 코드 스멜)
+- Security Scanner (SAST: CodeQL, Semgrep)
+
+**3. 나중에 도입**:
+- Dependency Vulnerability (SCA: Snyk, Trivy) - 많은 오탐 가능
+- Performance Testing
+
+##### 보안 취약점 검사 (SAST/SCA) 도입 기준
 
 **현재 시점 (빅뱅 MVP 단계) 제외 이유**:
 
@@ -549,9 +686,7 @@ graph TB
    - Secret Scanning: 하드코딩된 API 키/토큰 탐지 (GitHub 기본 제공)
    - 현재 단계에서는 이 정도 수준으로 충분한 보호 제공
 
-**향후 확장 시점 (보안 취약점 검사 도입 기준)**:
-
-다음 조건 중 **2개 이상** 충족 시 SAST/SCA 도입 검토:
+**향후 도입 시점** (다음 조건 중 **2개 이상** 충족 시):
 
 1. **서비스 규모 확대**
    - 월간 활성 사용자(MAU) 10,000명 이상
@@ -569,10 +704,18 @@ graph TB
    - 전담 보안 담당자 또는 DevSecOps 팀 구성
    - 보안 정책 및 취약점 대응 프로세스 확립
 
-**도입 시 고려 도구**:
+**도입 시 고려 도구** (Shadow Mode 적용):
 - **SAST**: GitHub CodeQL (GitHub 네이티브, 무료), Semgrep (오픈소스)
 - **SCA**: Snyk (GitHub App 연동 우수), Trivy (컨테이너 이미지 스캔 포함)
 - **통합 플랫폼**: GitHub Advanced Security (Enterprise 플랜, SAST+SCA+Secret 통합)
+
+##### Phase 전환 로드맵 요약
+
+| Phase | 기간 | 주요 활동 | 성공 기준 | 파이프라인 동작 |
+|-------|------|-----------|-----------|----------------|
+| Phase 1 (데이터 수집기) | 2주 | 데이터 수집, 룰셋 튜닝 | 오탐률 <20% | continue-on-error: true |
+| Phase 2 (권고기) | 4주 | PR 코멘트 제공, 개발자 교육 | 수정률 >70% | 리포트만 제공, 머지 허용 |
+| Phase 3 (강제기) | TBD | Critical 이슈 강제 차단 | 팀 합의 + 오탐률 <5% | Critical 시 빌드 실패 |
 
 
 **Stage 4: Build**
@@ -609,14 +752,16 @@ graph TB
 	- AI Server: 소스 코드 스냅샷 (ai-server/)
 - 저장 위치
 	- GitHub Actions Artifacts
-- 보관 기간 (현재 시점: 빅뱅 MVP 최적화)
-	- main 브랜치: 7일 (주 1-2회 배포로 충분)
+- 보관 기간
+	- main 브랜치: 30일 (배포 공백 기간 대비)
+	  - 근거: 7일 보관 시 주말/휴가 등으로 1주일 이상 배포가 없을 경우 롤백 불가 리스크
+	  - 30일 보관으로 충분한 복구 시간 확보
   - PR/feature 브랜치: 업로드 안 함 (스토리지 효율화 및 불필요한 산출물 제거)
 - Artifact 명명 규칙
   - 커밋 SHA 포함: `{service}-{type}-{sha}`
   - 예: `backend-jar-abc1234`, `frontend-build-def5678`
 -	용도
-	- 현재 시점: 배포 실패 시 원인 분석/재현
+	- 현재 시점: 배포 실패 시 원인 분석/재현, 장기간 배포 공백 대비 롤백 지원
 	- 향후 확장 시점: CD 파이프라인에서 동일 산출물로 배포 (빌드 재실행 방지)
   - 목적: 배포 실패 시 '최근 성공 산출물'로 복구 가능하도록 제공
 
@@ -703,7 +848,35 @@ graph TB
 - 개발자는 로컬에서 언제든 테스트 실행 가능
 - 품질 저하 없이 효율성만 개선
 
-#### ⑤ 보안 스캔 미도입: 현실적 우선순위 설정
+#### ⑤ Shadow Mode 전략: 속도와 품질의 균형
+
+**문제 인식**:
+- 품질/보안 도구를 처음부터 강제하면 개발 속도 저하 불가피
+- 도구 도입 초기에는 오탐(False Positive)이 많아 개발자 피로도 증가
+- 그렇다고 도구 도입을 미루면 기술 부채가 눈에 보이지 않음
+
+**Shadow Mode의 장점**:
+- **Phase 1 (데이터 수집)**: 개발 속도에 영향 없이 조용히 데이터 수집
+  - `continue-on-error: true`로 파이프라인은 항상 통과
+  - DevOps 팀이 백그라운드에서 오탐 제거 및 룰셋 최적화
+  - 개발자는 기존 방식대로 개발 가능
+
+- **Phase 2 (권고)**: 교육 및 자율적 개선 유도
+  - PR 코멘트로 이슈 제공하되 병합은 허용
+  - 개발자가 점진적으로 품질 기준에 익숙해짐
+  - 강제성 없이 자율적 개선 문화 형성
+
+- **Phase 3 (강제)**: 팀 합의 후 Critical만 차단
+  - 오탐률이 충분히 낮아진 후에만 전환
+  - Critical 이슈만 차단, Medium/Low는 여전히 권고
+  - 개발팀 동의를 얻어 점진적으로 기준 상향
+
+**DevOps 팀 활용의 합리성**:
+- 전담 DevOps 2명이 도구 관리 및 오탐 제거 전담
+- 개발팀은 기능 개발에 집중, DevOps가 품질 인프라 구축
+- 리소스 분업을 통한 효율적 역할 분담
+
+#### ⑥ 보안 스캔 미도입: 현실적 우선순위 설정
 
 **현재 시점 제외 근거**:
 - MVP 단계: 기능 개발 및 사용자 피드백 수집이 최우선
@@ -719,6 +892,7 @@ graph TB
 - "보안이 중요하지 않다"가 아님
 - "현재 단계에서는 다른 것이 더 중요하다"는 명확한 우선순위
 - 재검토 조건을 명시하여 미래 확장 경로 확보
+- Shadow Mode로 도입 시 개발 속도 저해 없이 점진적 적용 가능
 
 ---
 
@@ -941,6 +1115,23 @@ jobs:
       - name: Run Checkstyle
         run: ./gradlew checkstyleMain checkstyleTest --no-daemon
 
+      # Stage 3.5: Advanced Quality Analysis (Shadow Mode - Phase 1)
+      # 현재는 데이터 수집만 수행, 파이프라인 중단하지 않음
+      - name: SonarQube Analysis (Shadow Mode)
+        run: ./gradlew sonarqube --no-daemon
+        continue-on-error: true  # Phase 1: 실패해도 파이프라인 계속 진행
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+        if: github.event_name == 'pull_request'  # PR에서만 실행
+
+      - name: Security Scan (Shadow Mode)
+        uses: github/codeql-action/analyze@v3
+        continue-on-error: true  # Phase 1: 실패해도 파이프라인 계속 진행
+        with:
+          category: "/language:java"
+        if: github.event_name == 'pull_request'
+
       # Stage 4: Build
       - name: Build with Gradle
         run: ./gradlew build --no-daemon -x test
@@ -955,14 +1146,14 @@ jobs:
         with:
           files: backend/build/test-results/**/*.xml
 
-      # Stage 6: Upload Artifacts (main 브랜치만, 7일 보관)
+      # Stage 6: Upload Artifacts (main 브랜치만, 30일 보관)
       - name: Upload JAR artifact
         if: success() && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: backend-jar-${{ github.sha }}
           path: backend/build/libs/*.jar
-          retention-days: 7
+          retention-days: 30
 
       # Stage 7: Notification (Discord)
       - name: Notify Discord on failure
@@ -977,7 +1168,7 @@ jobs:
 
 #### 핵심 설정: Frontend CI
 
-```yaml
+``` yaml
 name: Frontend CI
 
 on:
@@ -1033,6 +1224,23 @@ jobs:
       - name: TypeScript type check
         run: npm run typecheck
 
+      # Stage 3.5: Advanced Quality Analysis (Shadow Mode - Phase 1)
+      - name: SonarQube Analysis (Shadow Mode)
+        uses: sonarsource/sonarcloud-github-action@v2
+        continue-on-error: true  # Phase 1: 실패해도 파이프라인 계속 진행
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          projectBaseDir: frontend
+        if: github.event_name == 'pull_request'
+
+      - name: Security Scan (Shadow Mode)
+        uses: github/codeql-action/analyze@v3
+        continue-on-error: true  # Phase 1: 실패해도 파이پ라인 계속 진행
+        with:
+          category: "/language:javascript"
+        if: github.event_name == 'pull_request'
+
       # Stage 4: Build
       - name: Build Next.js app
         run: npm run build
@@ -1049,14 +1257,14 @@ jobs:
           files: frontend/coverage/lcov.info
           flags: frontend
 
-      # Stage 6: Upload Artifacts (main 브랜치만, 7일 보관)
+      # Stage 6: Upload Artifacts (main 브랜치만, 30일 보관)
       - name: Upload build artifacts
         if: success() && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: frontend-build-${{ github.sha }}
           path: frontend/.next/
-          retention-days: 7
+          retention-days: 30
 
       # Stage 7: Notification
       - name: Notify Discord on failure
@@ -1298,7 +1506,7 @@ jobs:
           files: ai-server/coverage.xml
           flags: ai-server
 
-      # Stage 6: Upload Artifacts (main 브랜치만, 7일 보관)
+      # Stage 6: Upload Artifacts (main 브랜치만, 30일 보관)
       - name: Upload source snapshot
         if: success() && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
@@ -1308,7 +1516,7 @@ jobs:
             ai-server/app/
             ai-server/pyproject.toml
             ai-server/poetry.lock
-          retention-days: 7
+          retention-days: 30
 
       # Stage 7: Notification
       - name: Notify Discord on failure
@@ -1338,6 +1546,72 @@ env:
   JAVA_VERSION: '21'
   NODE_VERSION: '20'
   PYTHON_VERSION: '3.11'
+```
+
+---
+
+#### Shadow Mode 구현 예제
+
+**Phase 1 적용 예제** (데이터 수집기):
+```yaml
+# 모든 고급 분석 도구는 continue-on-error: true로 실행
+- name: SonarQube Analysis (Shadow Mode - Phase 1)
+  run: ./gradlew sonarqube --no-daemon
+  continue-on-error: true  # 실패해도 파이프라인 중단하지 않음
+  env:
+    SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+- name: Security Scan (Shadow Mode - Phase 1)
+  uses: github/codeql-action/analyze@v3
+  continue-on-error: true  # 실패해도 파이프라인 중단하지 않음
+```
+
+**Phase 2 전환 예제** (권고기):
+```yaml
+# PR 코멘트로 리포트 제공, 여전히 병합 허용
+- name: SonarQube Analysis (Advisory Mode - Phase 2)
+  run: ./gradlew sonarqube --no-daemon
+  continue-on-error: true  # 여전히 파이프라인 중단하지 않음
+
+- name: Comment PR with SonarQube Results
+  uses: sonarsource/sonarqube-quality-gate-action@master
+  continue-on-error: true  # 품질 게이트 실패해도 병합 허용
+  with:
+    scanMetadataReportFile: build/sonar/report-task.txt
+```
+
+**Phase 3 전환 예제** (강제기 - Critical만):
+```yaml
+# Critical 이슈만 파이프라인 차단
+- name: SonarQube Analysis (Enforcement Mode - Phase 3)
+  run: ./gradlew sonarqube --no-daemon
+  # continue-on-error 제거: 이제 실패 시 파이프라인 중단
+
+- name: Check SonarQube Quality Gate
+  uses: sonarsource/sonarqube-quality-gate-action@master
+  with:
+    scanMetadataReportFile: build/sonar/report-task.txt
+  # Critical 이슈만 차단하도록 SonarQube에서 Quality Gate 설정
+  # Medium/Low는 여전히 통과시킴
+```
+
+**DevOps 모니터링 자동화**:
+```yaml
+# Phase 1/2에서 데이터 수집 및 리포트 생성
+- name: Generate Quality Report for DevOps
+  if: always()  # 성공/실패 관계없이 항상 실행
+  run: |
+    echo "## Quality Analysis Summary" >> $GITHUB_STEP_SUMMARY
+    echo "### SonarQube Metrics" >> $GITHUB_STEP_SUMMARY
+    curl -u ${{ secrets.SONAR_TOKEN }}: \
+      "${{ secrets.SONAR_HOST_URL }}/api/measures/component?component=$PROJECT_KEY&metricKeys=bugs,vulnerabilities,code_smells" \
+      >> $GITHUB_STEP_SUMMARY
+
+- name: Send Weekly Report to DevOps
+  if: github.event_name == 'schedule'  # Cron으로 주간 리포트
+  run: |
+    # 주간 이슈 통계, 오탐률, Phase 전환 준비도 등을 Discord로 전송
+    python scripts/generate_quality_report.py --mode=weekly
 ```
 
 ---
