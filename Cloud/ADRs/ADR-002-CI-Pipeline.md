@@ -347,55 +347,34 @@ Scale | $2,000 ~ | 별도 협의 | 대규모 엔터프라이즈용 보안/관리
 다만 향후 서비스 규모 확장이나 파이프라인의 복잡도가 증가할 경우, 보다 높은 커스터마이징 자유도를 제공하는 Jenkins로의 전환 또는 병행 운용 가능성도 열어두고 있다. 
 > [Review Trigger (재검토 조건)](#11-review-trigger-재검토-조건)
 
-### 3.5 Feature 브랜치 CI 전략
-
-**결정 사항**: feature 브랜치에서는 빌드 및 정적 분석만 수행하고 테스트는 제외
-
-**CI 파이프라인 트리거 조건**:
-- **main 브랜치** push 시: 전체 빌드 + 테스트 + 정적 분석 + 산출물 저장
-- **Pull Request** 생성/업데이트 시: 동일한 검증 프로세스 (병합 전 품질 게이트)
-- **feature/* 브랜치** push 시: 빌드 + 정적 분석만 수행 (테스트 제외)
-
-**배경 및 제약사항**:
-- 현재 팀 규모: 백엔드 2명, 프론트 1명, AI 1명, Cloud 2명 (총 6명)
-- 개발 환경: GitHub Flow 기반 feature → PR → main 병합 프로세스
-- 브랜치 보호 규칙: main 브랜치 병합은 반드시 PR을 통해서만 가능, PR에서 전체 테스트 통과 필수
-
-**핵심 근거** (자세한 내용은 [5. Rationale](#5-rationale-왜-이-선택이-합리적인가) 참조):
-- 중복 실행 방지: feature에서 3회 push → PR 1회 = 총 4회 테스트 실행을 1회로 축소
-- 빠른 피드백 루프: feature 브랜치에서 3~5분 내 결과 확인 (기존 8~10분 대비 40~50% 단축)
-- 실질적 품질 게이트는 PR 단계에서 작동하므로 품질 보증은 동일하게 유지
-
-**향후 확장 시점**:
-- 팀 규모 증가 (10명 이상) 또는 병렬 개발 브랜치 증가 시 재검토
-- GitHub Actions 유료 플랜 전환 또는 Self-hosted Runner 도입 시 feature 브랜치 테스트 활성화 고려
-
-### 3.6 품질/보안 도구 도입 전략: Shadow Mode & Gradual Enforcement
-
-**핵심 원칙**: DevOps 팀의 리소스를 활용해 기술 부채를 **'추적'**하되, 개발 팀의 **'속도'**를 저해하지 않는다.
-
-우리는 전담 DevOps 인력을 활용하여 조기에 품질/보안 분석 도구를 도입한다. 단, 기능 개발 속도 저하를 방지하기 위해 단계적 적용 정책을 따른다.
-
-**Phase 전환 로드맵 요약**:
-
-| Phase | 기간 | 주요 활동 | 성공 기준 | 파이프라인 동작 |
-|-------|------|-----------|-----------|----------------|
-| Phase 1 (데이터 수집기) | 2주 | 데이터 수집, 룰셋 튜닝 | 오탐률 <20% | continue-on-error: true |
-| Phase 2 (권고기) | 4주 | PR 코멘트 제공, 개발자 교육 | 수정률 >70% | 리포트만 제공, 머지 허용 |
-| Phase 3 (강제기) | TBD | Critical 이슈 강제 차단 | 팀 합의 + 오탐률 <5% | Critical 시 빌드 실패 |
-
-**도구별 적용 우선순위**:
-1. **먼저 적용** (빠른 ROI): Linting (ESLint, Prettier, Checkstyle) - 즉시 강제 가능
-2. **Shadow Mode 필요**: SonarQube (복잡도, 중복 코드), Security Scanner (SAST)
-3. **나중에 도입**: Dependency Vulnerability (SCA) - 많은 오탐 가능
-
-**자세한 Phase별 전략** (목표, 적용 방식, 종료 조건, 모니터링 메트릭)은 [4. CI Pipeline Design](#4-ci-pipeline-design-파이프라인-설계)의 Quality Gate 섹션 참조
-
+---
 ---
 
 ### **4. CI Pipeline Design (파이프라인 설계)**
 
 #### 파이프라인 플로우 다이어그램
+
+CI 파이프라인은 브랜치 타입에 따라 두 가지 전략으로 운영된다:
+
+| 전략 | 적용 브랜치 | 실행 Stage | 목적 |
+|------|-----------|-----------|------|
+| **Light Pipeline** | feature/* | Checkout → Dep Install → Quality Gate → Build → **Unit Test** -> Notification | 빠른 피드백 (3~5분) |
+| **Full Pipeline** | PR, main | Checkout → Dep Install → Quality Gate → Build → **Test** → Artifact → Notification | 품질 보증 (8~10분) |
+
+**Feature 브랜치 통합 테스트 제외 전략**
+
+**의사결정 근거**:
+- **CI 리소스 최적화**: Feature 브랜치 내 개별 커밋(Push)마다 통합 테스트를 수행하는 것은 과도한 리소스 낭비임. 검증 시점을 Pull Request 단계로 이연하여 실행 횟수를 단축 (예: 4회 → 1회).
+- **테스트 단위의 적합성**: Feature 브랜치의 개별 커밋은 '개발 진행 중(WIP)'인 상태가 많아, 전체 시스템 관점의 통합 테스트를 수행하기에 논리적 완결성이 부족함.
+
+**전제 조건**:
+- 브랜치 보호 규칙: main 브랜치 병합은 반드시 PR을 통해서만 가능
+- PR에서 전체 테스트 통과 필수
+
+**향후 재평가 시점**:
+- 팀 규모 확대(10명 이상) 및 동시 개발 브랜치 증가로 인한 통합 복잡도 상승 시
+
+---
 
 ```mermaid
 graph TB
@@ -421,9 +400,10 @@ graph TB
     D2[Stage 2<br/>Dep Install]:::stageNode
     D3[Stage 3<br/>Quality Gate]:::stageNode
     D4[Stage 4<br/>Build]:::stageNode
-    D5[Stage 5<br/>Noti - Discord]:::stageNode
+    D5[Stage 5<br/>Build]:::stageNode
+    D6[Stage 6<br/>Noti - Discord]:::stageNode
 
-    LightStart --> D2 --> D3 --> D4 --> D5
+    LightStart --> D2 --> D3 --> D4 --> D5 --> D6
   end
 
   %% --------------------------
@@ -497,11 +477,11 @@ graph TB
       ↓
   3. Quality Gate (빠른 품질 체크) - ESLint, Prettier check, Checkstyle, Typecheck optional
       ↓
-  4. Build (빌드) - Backend & Frontend 병렬 실행
+  4. Build (빌드)
       ↓
-  5. Test (테스트) - 단위 테스트 + 커버리지
+  5. Test (테스트) - 테스트 + 커버리지
       ↓
-  6. Artifact Storage (산출물 저장) - Backend JAR, Frontend .next/
+  6. Artifact Storage (산출물 저장) - Backend JAR, Frontend .next/, AI는 해당없음
       ↓
   7. Notification (알림) - 디스코드
 ```
@@ -518,7 +498,7 @@ graph TB
 	( `./gradlew --no-daemon dependencies` ), 가벼운 확인용, 다운로드가 완전히 보장되진 않을 수 있음
 - Frontend: npm 의존성 설치 (`npm ci`)
 - AI Server: Poetry 의존성 설치 (`poetry install`)
-- 캐싱 전략:
+- 캐싱 전략(**예상 빌드 시간 단축: 20~40%**):
   - Gradle 캐시: `~/.gradle/caches`, `~/.gradle/wrapper`
   - npm 캐시: `~/.npm`
   - Poetry 캐시: `~/.cache/pypoetry`
@@ -526,7 +506,6 @@ graph TB
     - Backend: `**/*.gradle*, gradle-wrapper.properties`
     - Frontend: `package-lock.json`
     - AI Server: `poetry.lock`
-  - 예상 빌드 시간 단축: 20~40%
 
 **Stage 3: Quality Gate (정적 분석 기반 빠른 품질 체크)**
 
@@ -544,8 +523,8 @@ graph TB
 4. **zero-configuration 지향**: 프로젝트 표준 설정 파일(.eslintrc, checkstyle.xml 등)만으로 작동
 
 **제외 대상 및 이유**:
-- **SonarQube/SonarCloud**:
-  - 현재 시점 제외 이유: 별도 서버 구축 또는 외부 SaaS 연동 필요, 초기 설정 복잡도 높음
+- **SonarQube(직접 서버 구축 시)**:
+  - 현재 시점 제외 이유: 별도 서버 구축 시 초기 설정 복잡도 높음
   - 현재 프로젝트 규모(MVP 단계)에서 과도한 복잡도
   - 향후 확장 시점: 코드베이스 20만 줄 이상, 기술 부채 관리 필요 시점
 
@@ -555,6 +534,9 @@ graph TB
   - 본 프로젝트의 핵심 원칙("GitHub 워크플로우 연속성") 위배
 
 **도입 도구**:
+- **공통** : 
+  - SonarQube Cloud: 
+   - MVP 단계에서의 개발 생산성을 고려한 ShadowMode를 통한 점진적 확장 도입
 
 - **Backend (Spring Boot)**
 	- **Checkstyle**: Java 코딩 컨벤션 검증 (Google Java Style Guide 기반)
@@ -762,7 +744,7 @@ DevOps 팀은 다음 대시보드를 주간 단위로 검토:
   - Backend: `./gradlew test --no-daemon` (JUnit 5)
   - Frontend: `npm test` (Jest)
   - AI Server: `poetry run pytest --cov=app --cov-report=xml` (Pytest + Coverage)
-- **통합 테스트 (Integration Test)**: 현재 시점(빅뱅 MVP 단계)에서는 제외, 향후 확장 시점에서 추가 예정
+- **통합 테스트 (Integration Test)**: 현재 시점(빅뱅 MVP 단계)에서는 feature브랜치에서는 제외, 향후 확장 시점에서 필요시 추가 고려
 - **테스트 커버리지 목표**:
   - MVP 단계: 40% 이상 (점진적 증가)
   - 장기 목표: 60% 이상
@@ -781,7 +763,7 @@ DevOps 팀은 다음 대시보드를 주간 단위로 검토:
 	- main 브랜치: 30일 (배포 공백 기간 대비)
 	  - 근거: 7일 보관 시 주말/휴가 등으로 1주일 이상 배포가 없을 경우 롤백 불가 리스크
 	  - 30일 보관으로 충분한 복구 시간 확보
-  - PR/feature 브랜치: 업로드 안 함 (스토리지 효율화 및 불필요한 산출물 제거)
+  - PR/feature 브랜치: 3일 (스토리지 효율화 및 불필요한 산출물 제거)
 - Artifact 명명 규칙
   - 커밋 SHA 포함: `{service}-{type}-{sha}`
   - 예: `backend-jar-abc1234`, `frontend-build-def5678`
@@ -817,11 +799,6 @@ DevOps 팀은 다음 대시보드를 주간 단위로 검토:
 - 별도 로그인, 권한 관리, 외부 도구 학습 불필요
 - 팀원 6명 전체가 이미 익숙한 GitHub UI만으로 CI 운영 가능
 
-**의사결정 원칙**: "도구를 프로세스에 맞추지 말고, 프로세스를 도구에 맞춰라"
-- 현재 팀은 GitHub 중심으로 개발 프로세스 확립
-- 별도 CI 도구 도입은 새로운 학습 곡선 및 운영 부담 추가
-- GitHub Actions는 "도구 추가"가 아닌 "기존 도구 확장"
-
 #### ② 현재 시점 빅뱅 배포와의 조화
 
 **Big Bang 배포의 특성**:
@@ -835,10 +812,10 @@ DevOps 팀은 다음 대시보드를 주간 단위로 검토:
 - main 브랜치는 항상 배포 가능한 상태 유지 (Continuous Readiness)
 
 **향후 CD 전환 경로**:
-- CI 안정화 → 배포 빈도 자연스럽게 증가 → CD 필요성 대두
+- CI 안정화 → 배포 빈도 증가 → CD 필요성 대두
 - 현재 단계에서는 CD 도입 없이 CI만으로 충분한 품질 보장
 
-#### ③ 정적 분석 도구 선정: 단순함이 곧 유지보수성
+#### ③ 정적 분석 도구 선정
 
 **복잡한 도구 배제 이유**:
 - SonarQube: 별도 서버 운영, 데이터베이스 관리, 복잡한 규칙 설정
@@ -850,15 +827,14 @@ DevOps 팀은 다음 대시보드를 주간 단위로 검토:
 - GitHub Annotations로 PR 내부에서 린트 오류 직접 표시
 
 **실용주의 관점**:
-- 현재 팀 규모(6명)에서는 "80% 효과를 20% 노력으로" 달성이 목표
 - 과도한 도구 도입은 오히려 유지보수 부담 증가
 - 단순한 도구 → 팀원 전체가 이해하고 수정 가능
 
-#### ④ Feature 브랜치 CI 전략: 효율성과 품질의 균형
+#### ④ Feature 브랜치 CI 전략
 
 **결정 내용** ([3.5 참조](#35-feature-브랜치-ci-전략)):
-- Feature 브랜치: 빌드 + 정적 분석만 (테스트 제외)
-- PR 브랜치: 전체 검증 (빌드 + 정적 분석 + 테스트)
+- Feature 브랜치: 빌드 + 정적 분석만 (통합 테스트 제외)
+- PR : 전체 검증 (빌드 + 정적 분석 + 테스트)
 
 **왜 이 선택이 합리적인가**:
 
