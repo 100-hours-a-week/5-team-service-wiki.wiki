@@ -348,7 +348,6 @@ Scale | $2,000 ~ | 별도 협의 | 대규모 엔터프라이즈용 보안/관리
 > [Review Trigger (재검토 조건)](#11-review-trigger-재검토-조건)
 
 ---
----
 
 ### **4. CI Pipeline Design (파이프라인 설계)**
 
