@@ -509,68 +509,85 @@ server {
 ---
 ## 5. CD 파이프라인
 
+```mermaid
 graph LR
-    subgraph Phase1["🔨 CI: Build & Test"]
-        direction LR
-        A1[Code Push] --> A2[Setup] --> A3[Dependencies] --> A4[Tests] --> A5[Build] --> A6[Upload Artifact]
+    %% ================= CI =================
+    subgraph CI["🔨 CI"]
+        direction TB
+        CI1[Code Push]
+        CI2[Build & Test]
+        CI3[Upload Artifact]
+        CI1 --> CI2 --> CI3
     end
-    
-    subgraph Phase2["🎯 Target ID"]
-        direction LR
-        B1[SSH Connect] --> B2[Read Nginx Config] --> B3{Active Set?}
-        B3 -->|A| B4[Target: B]
-        B3 -->|B| B5[Target: A]
-    end
-    
-    subgraph Phase3["📦 Deploy"]
-        direction LR
-        C1[Download] --> C2[Clean Dir] --> C3[Transfer Files]
-    end
-    
-    subgraph Phase4["🚀 Startup"]
-        direction LR
-        D1[BE:8081] --> D2[Wait 10s] --> D3[AI:5001] --> D4[Wait 10s] --> D5[FE:3001]
-    end
-    
-    subgraph Phase5["✅ Validate"]
-        direction LR
-        E1[Health Check] --> E2{All Online?}
-        E2 -->|Yes| E3[Integration Test]
-        E2 -->|No| E4[❌ Kill New Set]
-        E3 --> E5{E2E Pass?}
-        E5 -->|Yes| E6[✅ Ready]
-        E5 -->|No| E4
-    end
-    
-    subgraph Phase6["⚡ Switch"]
-        direction LR
-        F1[Update Config] --> F2[nginx -t] --> F3[nginx reload] --> F4[Traffic Switched]
-    end
-    
-    subgraph Phase7["🧹 Cleanup"]
-        direction LR
-        G1[Wait 5s] --> G2{Errors?}
-        G2 -->|Yes| G3[🔄 Rollback]
-        G2 -->|No| G4[✅ Success] --> G5[Kill Old Set]
-        G3 --> G7[nginx reload]
-    end
-    
-    Phase1 --> Phase2
-    Phase2 --> Phase3
-    Phase3 --> Phase4
-    Phase4 --> Phase5
-    Phase5 --> Phase6
-    Phase6 --> Phase7
-    
-    style A6 fill:#e3f2fd,stroke:#1976d2,stroke-width:2px
-    style B4 fill:#fff9c4,stroke:#f57f17,stroke-width:2px
-    style B5 fill:#fff9c4,stroke:#f57f17,stroke-width:2px
-    style E4 fill:#ffcdd2,stroke:#d32f2f,stroke-width:2px
-    style E6 fill:#c8e6c9,stroke:#388e3c,stroke-width:2px
-    style F4 fill:#b3e5fc,stroke:#0277bd,stroke-width:2px
-    style G3 fill:#ffcdd2,stroke:#d32f2f,stroke-width:2px
-    style G4 fill:#c8e6c9,stroke:#388e3c,stroke-width:2px
 
+    %% ================= TARGET =================
+    subgraph TARGET["🎯 Target Select"]
+        direction TB
+        T1[SSH Connect]
+        T2[Read Nginx Config]
+        T3{Active Set?}
+        T4[Target: Set A]
+        T5[Target: Set B]
+        T1 --> T2 --> T3
+        T3 -->|A| T5
+        T3 -->|B| T4
+    end
+
+    %% ================= DEPLOY =================
+    subgraph DEPLOY["📦 Deploy"]
+        direction TB
+        D1[Download Artifact]
+        D2[Clean Target Dir]
+        D3[Deploy BE / AI / FE]
+        D1 --> D2 --> D3
+    end
+
+    %% ================= START =================
+    subgraph START["🚀 Startup"]
+        direction TB
+        S1[Start BE :8081]
+        S2[Start AI :5001]
+        S3[Start FE :3001]
+        S1 --> S2 --> S3
+    end
+
+    %% ================= VALIDATE =================
+    subgraph VALIDATE["✅ Validate"]
+        direction TB
+        V1[Health Check]
+        V2{All OK?}
+        V3[Integration / E2E]
+        V4[❌ Kill New Set]
+        V5[✅ Ready]
+        V1 --> V2
+        V2 -->|No| V4
+        V2 -->|Yes| V3 --> V5
+    end
+
+    %% ================= SWITCH =================
+    subgraph SWITCH["⚡ Traffic Switch"]
+        direction TB
+        SW1[Update service-env.inc]
+        SW2[nginx -t]
+        SW3[nginx reload]
+        SW1 --> SW2 --> SW3
+    end
+
+    %% ================= CLEANUP =================
+    subgraph CLEANUP["🧹 Cleanup"]
+        direction TB
+        C1[Monitor 5xx]
+        C2{Error?}
+        C3[Rollback]
+        C4[Kill Old Set]
+        C1 --> C2
+        C2 -->|Yes| C3
+        C2 -->|No| C4
+    end
+
+    %% ================= FLOW =================
+    CI --> TARGET --> DEPLOY --> START --> VALIDATE --> SWITCH --> CLEANUP
+```
 ---
 
 ## 5.1 CI (Continuous Integration) 단계: 빌드 및 검증
