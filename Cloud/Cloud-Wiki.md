@@ -52,7 +52,7 @@
 * 목표: 
 * 도입 조건: 
 * 핵심 가치: 
-* 👉 문서: [컨테이너 마이그레이션 검토/설계 (ADR-004)](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR%E2%80%90004%E2%80%90Container)
+* 👉 문서: [컨테이너 마이그레이션 검토/설계 (ADR-004)](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR 004 Container)
 
 ---
 ## 3. How to Use This Wiki (권장 사용 방식)
