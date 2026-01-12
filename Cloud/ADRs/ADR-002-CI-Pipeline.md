@@ -82,10 +82,16 @@
 
 ---
 
-### **3. Decision (우리가 선택한 방향)**
+### **3. Decision (선택한 방향)**
 
 
 ## 3.1 CI 도구 선정
+
+0. **선정 전제 조건** : 앞서 정의한 '통합 불확실성' 문제를 해결하기 위해, 후보 도구들은 기본적으로 다음 기능을 충족해야 한다.
+  - 자동화된 빌드 및 테스트 실행 기능
+  - PR 단계에서의 코드 검증 및 상태 리포팅 기능
+
+> 모든 후보군이 위 기본 기능을 충족하기 때문에 우리 팀의 개발 환경과 운영 리소스를 고려하여 다음 우선순위에 따라 최종 도구를 선정한다.
 
 1. **[최우선 순위]개발 워크플로우 연속성**
     
@@ -106,8 +112,6 @@
 
 ## 3.2 CI 도구 서비스의 주요 특징
 
-
-
 구분 | GitHub Actions | Jenkins | GitLab CI/CD | CircleCI
 -- | -- | -- | -- | --
 운영 방식 | Managed (완전 관리형) | Self-hosted (직접 구축) | Managed 또는 Self-hosted | Managed (SaaS)
@@ -117,10 +121,16 @@ GitHub 통합 | 네이티브 (PR/이벤트) | 별도 플러그인 필요 | 저�
 리소스 비용 | 사용량 기반 (서버 불필요) | 상시 인스턴스 비용 | 플랜 혹은 인스턴스 비용 | 크레딧 기반 사용량 결제
 
 
-<!-- notionvc: 31e42cdf-f85b-48e4-ba91-b187f8465a16 -->
-
 ## 3.3 개발 워크플로우(Github) 연속성
 
+### 비교 요약 및 특징 요약
+
+| 도구 | GitHub 통합 수준 | 컨텍스트 스위칭 | 추가 설정 필요 | 종합 평가 |
+|------|-----------------|----------------|--------------|----------|
+| **GitHub Actions** | 네이티브 통합 | ❌ 없음 | ❌ 불필요 | ⭐⭐⭐⭐⭐ |
+| **CircleCI** | GitHub App 연동 | ⚠️ 로그 확인 시 | ✅ OAuth 연동 | ⭐⭐⭐⭐ |
+| **Jenkins** | Webhook 기반 | ⚠️ 상세 확인 시 | ✅ Plugin + Webhook | ⭐⭐ |
+| **GitLab CI/CD** | 미러링 필요 | ⚠️ 상시 이중 관리 | ✅ 미러링 설정 | ⭐⭐ |
 
 도구 | 주요 특징 (GitHub 환경 기준)
 -- | --
@@ -129,20 +139,21 @@ Jenkins | 도구 간 단절 발생. 빌드 상태 확인을 위해 Jenkins 서�
 GitLab CI/CD | 환경 이관 필수. GitHub 저장소를 미러링하거나 GitLab으로 완전히 옮겨야 최상의 경험 가능. 
 CircleCI | 준수한 연동성. 외부 서비스임에도 GitHub App 연동이 잘 되어 있어 PR 피드백 속도가 빠름. 
 
-### GitHub Actions
 
-GitHub Actions는 GitHub에 네이티브로 통합된 CI 도구로,
+---
+### 도구별 상세 분석
 
-Pull Request 화면 내부에서 빌드 상태 확인, 로그 조회, 재실행이 모두 가능하다.
+#### 1. GitHub Actions (최적)
 
-코드 작성 → PR 생성 → CI 결과 확인 → 리뷰 진행의 전 과정이
+**워크플로우**
+```
+코드 작성 → PR 생성 → [GitHub UI 내] CI 결과 확인 → 리뷰 → 머지
+```
 
-단일 UI(GitHub) 내에서 완결되며, 별도의 도구 전환이 발생하지 않는다.
-
-**특징**
-
-- 빌드 실패 시 PR 타임라인 내에 즉시 실패 상태 표시
-- 외부 사이트 이동 없이 빌드 로그 확인 가능
+**핵심 특징**
+- PR 타임라인에 빌드 상태 즉시 표시
+- 동일 화면에서 로그 조회 및 재실행
+- 외부 사이트 이동 불필요
 
 **출처**
 
@@ -150,20 +161,35 @@ Pull Request 화면 내부에서 빌드 상태 확인, 로그 조회, 재실행�
 
 ---
 
-### Jenkins
+#### 2. CircleCI
 
-Jenkins는 GitHub와 연동하여 사용할 수 있으나,
-
-GitHub와 Jenkins 양쪽에서 별도의 설정이 필요하다.
-
-빌드 상세 로그 확인 및 재실행을 위해서는 Jenkins 전용 UI로 이동해야 하며,
-
-Webhook 및 플러그인 설정 상태에 따라 연동 안정성이 영향을 받을 수 있다.
+**워크플로우**
+```
+코드 작성 → PR 생성 → [GitHub] 상태 확인 → [CircleCI 이동] 로그 분석
+```
 
 **특징**
+- GitHub App 기반 연동으로 초기 설정 간단
+- PR 상태 요약은 GitHub에서 확인 가능
+- ⚠️ 상세 로그는 CircleCI 대시보드 이동 필요
 
-- GitHub Webhook에 Jenkins 서버 주소 직접 등록
-- Jenkins GitHub Plugin 설치 및 유지 필요
+**출처**
+
+- [[CircleCI Docs – GitHub App integration guide](https://www.google.com/search?q=https://circleci.com/docs/github-apps/)](https://www.google.com/search?q=https://circleci.com/docs/github-apps/)
+
+---
+
+### 3. Jenkins
+
+**워크플로우**
+```
+코드 작성 → PR 생성 → [Jenkins UI 이동] 빌드 확인 및 로그 분석
+```
+
+**특징**
+- Webhook + GitHub Plugin 설정 필수
+- ⚠️ 빌드 상세 정보는 Jenkins 서버에서만 확인 가능
+- 도구 간 단절로 인한 컨텍스트 스위칭 발생
 
 **출처**
 
@@ -173,16 +199,16 @@ Webhook 및 플러그인 설정 상태에 따라 연동 안정성이 영향을 �
 
 ### GitLab CI/CD
 
-GitHub 저장소를 유지한 채 GitLab CI/CD를 사용하려면
-
-외부 저장소 연동을 위한 미러링 설정이 필요하다.
-
-CI 실행은 가능하지만, 소스 관리(GitHub)와 CI 관리(GitLab)가 분리된 구조로 운영된다.
+**워크플로우**
+```
+[GitHub] 코드 작성 → [GitLab] 미러링 → [GitLab] CI 실행 → [양쪽] 상태 관리
+```
 
 **특징**
 
-- GitHub Personal Access Token(PAT) 등록 필요
-- GitHub → GitLab 미러링 상태 관리 필요
+- GitHub → GitLab 미러링 설정 필요
+- ⚠️ 소스 관리(GitHub)와 CI 관리(GitLab) 분리
+- Personal Access Token 관리 부담
 
 **출처**
 
@@ -190,31 +216,38 @@ CI 실행은 가능하지만, 소스 관리(GitHub)와 CI 관리(GitLab)가 분�
 
 ---
 
-### CircleCI
-
-CircleCI는 GitHub App 기반 연동을 제공하여 초기 연결은 비교적 간단하다.
-
-PR 상태 요약은 GitHub에서 확인할 수 있으나,
-
-상세 로그 분석이나 설정 변경을 위해서는 CircleCI 대시보드로 이동해야 한다.
-
-**특징**
-
-- GitHub OAuth 로그인 후 저장소 Follow 필요
-- 상세 빌드 로그 확인 시 외부 대시보드 이동 필요
-
-**출처**
-
-- [[CircleCI Docs – GitHub App integration guide](https://www.google.com/search?q=https://circleci.com/docs/github-apps/)](https://www.google.com/search?q=https://circleci.com/docs/github-apps/)
-
----
-
 ### 종합 판단
 
-GitHub를 중심으로 개발·리뷰가 이루어지는 현재 환경에서는,CI 도구가 해당 워크플로우를 끊지 않고 자연스럽게 이어주는지가 핵심 판단 기준이 된다.GitHub Actions는 PR 화면 내부에서 빌드 확인부터 로그 분석까지 가능해개발 흐름이 단일 UI 내에서 완결된다.
-반면 Jenkins와 CircleCI는 외부 UI 이동이 필요하며,GitLab CI/CD는 미러링 기반의 이중 관리 구조가 요구된다.
-따라서 개발 워크플로우 연속성 측면에서는 GitHub Actions가 가장 적합한 선택지로 판단된다.
+#### 워크플로우 연속성 우선순위에 따른 판단
+
+현재 팀의 개발 환경은 GitHub 중심으로 구성되어 있으며, 다음과 같은 이유로 **GitHub Actions**를 선택한다:
+
+1. **컨텍스트 스위칭 제로**
+   - PR 화면 → 외부 도구 → 다시 PR로 돌아오는 과정 불필요
+   - 코드 리뷰와 CI 결과 확인이 동일한 맥락에서 진행
+
+2. **학습 곡선 최소화**
+   - 이미 익숙한 GitHub UI에서 모든 작업 완결
+   - 새로운 도구의 대시보드 학습 불필요
+
+3. **협업 효율 극대화**
+   - 리뷰어가 별도 권한이나 도구 접근 없이 CI 결과 확인 가능
+   - PR 논의와 CI 피드백이 단일 스레드로 관리
+
+**비교**: CircleCI는 준수한 연동성을 제공하나 로그 분석 시 외부 이동이 필요하며, Jenkins와 GitLab CI/CD는 워크플로우 단절이 명확하여 우선순위 기준에 부합하지 않음.
+
 ## 3.4 운영 효율성
+
+### 비교 요약
+
+| 도구 | 인프라 관리 | 지속적 운영 작업 | 비용 구조 | 종합 평가 |
+|------|-----------|----------------|----------|----------|
+| **GitHub Actions** | ❌ 불필요 (Managed) | ❌ 거의 없음 | 사용량 기반 (무료 2,000분/월) | ⭐⭐⭐⭐⭐ |
+| **CircleCI** | ❌ 불필요 (SaaS) | ⚠️ 크레딧 모니터링 | 사용량 기반 (무료 6,000 크레딧/월) | ⭐⭐⭐⭐ |
+| **GitLab CI/CD** | △ Runner 관리 필요 | ⚠️ 미러링 + PAT 갱신 | 사용자당 과금 ($29~/월) | ⭐⭐ |
+| **Jenkins** | ✅ 직접 구축 필수 | ✅ 서버/플러그인/모니터링 | EC2 상시 운영 (EC2비용+/월) | ⭐ |
+
+---
 
 ### GitHub Actions
 
@@ -229,7 +262,6 @@ Free (개인/조직) | 2,000분 | 500 MB | 무료 ($0)
 Pro (개인용) | 3,000분 | 1 GB | $4
 Team (조직용) | 3,000분 | 2 GB | $4
 Enterprise | 50,000분 | 50 GB | $21
-
 
 **아티팩트(Artifacts) 및 스토리지 규정**
 구분 | 주요 내용 | 비고
@@ -281,15 +313,39 @@ Scale | $2,000 ~ | 별도 협의 | 대규모 엔터프라이즈용 보안/관리
 
 - **출처:** [[CircleCI 공식 Orbs 레지스트리](https://circleci.com/developer/orbs)] 및 [[GitHub Integration 설정 가이드](https://www.google.com/search?q=https://circleci.com/docs/github-integration/)]
 
-운영 효율성 관점에서 가장 중요한 기준은 CI 인프라 자체를 운영·관리하는 데 소요되는 추가 비용을 최소화하는 것이다.
-GitHub Actions는 별도의 서버 구축이나 유지보수가 필요 없고, Runner 운영·보안 패치·권한 관리까지 GitHub가 전담하여 관리 부담이 거의 없다.
-Jenkins는 높은 자유도를 제공하는 대신 서버 관리, 플러그인 충돌, 자원 모니터링 등 지속적인 운영 공수가 요구된다.
-GitLab CI/CD는 GitHub를 유지할 경우 미러링 상태, Runner 관리, PAT 갱신 등 이중 관리 포인트가 발생한다.
-CircleCI는 SaaS 형태로 운영은 편리하지만 외부 대시보드 관리와 사용량 기반 비용 모니터링이 필요해 완전한 무관리 환경은 아니다.
+---
+### 의사결정 근거
 
-### 최종 CI 도구 산정 근거
+#### 운영 효율성 우선순위에 따른 판단
 
-운영 효율성과 개발 워크플로우 연속성 두 관점을 종합할 때, 본 프로젝트의 현재 제약 조건과 목표에 가장 부합하는 CI 도구는 GitHub Actions로 판단된다. GitHub Actions는 별도의 CI 인프라 구축·운영 없이도 안정적인 파이프라인을 제공하여, 제한된 인력 환경에서 운영 부담을 최소화한다. 또한 PR 기반 개발 흐름을 GitHub UI 내에서 완결시켜 개발·리뷰·빌드 과정의 단절을 발생시키지 않는다. 다만 향후 서비스 규모 확장이나 파이프라인의 복잡도가 증가할 경우, 보다 높은 커스터마이징 자유도를 제공하는 Jenkins로의 전환 또는 병행 운용 가능성도 열어두고 있다.
+다음과 같은 이유로 **GitHub Actions**를 선택한다:
+
+**1. 제로 운영 부담**
+- 서버 없음 → 패치, 모니터링, 백업 불필요
+- 권한 통합 → GitHub Org 권한으로 자동 관리
+- 인프라 추상화 → YAML 작성만으로 즉시 실행
+
+**2. 예측 가능한 비용**
+- 무료 2,000분으로 초기 단계 충분
+- 초과 시에도 $0.008/분으로 명확한 단가
+
+**3. 학습 곡선 최소화**
+- 별도 플랫폼 학습 불필요
+- GitHub 문서 및 커뮤니티 예제 풍부
+
+**비교**:
+- **Jenkins**: 높은 자유도 제공하지만 서버 관리, 플러그인 충돌, 자원 모니터링 등 운영 공수 발생
+- **GitLab CI/CD**: GitHub 유지 시 미러링 관리 부담 + 높은 월 비용
+- **CircleCI**: SaaS로 편리하나 외부 대시보드 관리 및 크레딧 모니터링 필요
+
+### 최종 CI 도구 선정
+
+운영 효율성과 개발 워크플로우 연속성 두 관점을 종합할 때, 본 프로젝트의 현재 제약 조건과 목표에 가장 부합하는 CI 도구는 **GitHub Actions** 로 판단된다. 
+- GitHub Actions는 별도의 CI 인프라 구축·운영 없이도 안정적인 파이프라인을 제공하여, 제한된 인력 환경에서 운영 부담을 최소화한다. 
+- PR 기반 개발 흐름을 GitHub UI 내에서 완결시켜 개발·리뷰·빌드 과정의 단절을 발생시키지 않는다. 
+
+다만 향후 서비스 규모 확장이나 파이프라인의 복잡도가 증가할 경우, 보다 높은 커스터마이징 자유도를 제공하는 Jenkins로의 전환 또는 병행 운용 가능성도 열어두고 있다. 
+> [Review Trigger (재검토 조건)](#11-review-trigger-재검토-조건)
 
 ### 3.5 Feature 브랜치 CI 전략
 
