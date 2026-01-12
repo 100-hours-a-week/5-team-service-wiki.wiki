@@ -509,42 +509,67 @@ server {
 ---
 ## 5. CD 파이프라인
 
-```mermaid
 graph LR
     subgraph Phase1["🔨 CI: Build & Test"]
-        direction TB
-        A1[Checkout] --> A2[Setup]
-        A2 --> A3[Dependencies]
-        A3 --> A4[Test]
-        A4 --> A5[Build]
-        A5 --> A6[Upload Artifact]
+        direction LR
+        A1[Code Push] --> A2[Setup] --> A3[Dependencies] --> A4[Tests] --> A5[Build] --> A6[Upload Artifact]
     end
     
-    subgraph Phase2["📦 CD: Prepare"]
-        direction TB
-        B1[Download] --> B2[SSH Connect]
-        B2 --> B3[Transfer JAR]
+    subgraph Phase2["🎯 Target ID"]
+        direction LR
+        B1[SSH Connect] --> B2[Read Nginx Config] --> B3{Active Set?}
+        B3 -->|A| B4[Target: B]
+        B3 -->|B| B5[Target: A]
     end
     
-    subgraph Phase3["🚀 Deploy"]
-        direction TB
-        C1[Backup] --> C2[Stop Service]
-        C2 --> C3[Replace JAR]
-        C3 --> C4[Start Service]
-        C4 --> C5{Health Check}
-        C5 -->|✅ OK| C6[Complete]
-        C5 -->|❌ Fail| C7[Rollback]
-        C7 --> C4
+    subgraph Phase3["📦 Deploy"]
+        direction LR
+        C1[Download] --> C2[Clean Dir] --> C3[Transfer Files]
+    end
+    
+    subgraph Phase4["🚀 Startup"]
+        direction LR
+        D1[BE:8081] --> D2[Wait 10s] --> D3[AI:5001] --> D4[Wait 10s] --> D5[FE:3001]
+    end
+    
+    subgraph Phase5["✅ Validate"]
+        direction LR
+        E1[Health Check] --> E2{All Online?}
+        E2 -->|Yes| E3[Integration Test]
+        E2 -->|No| E4[❌ Kill New Set]
+        E3 --> E5{E2E Pass?}
+        E5 -->|Yes| E6[✅ Ready]
+        E5 -->|No| E4
+    end
+    
+    subgraph Phase6["⚡ Switch"]
+        direction LR
+        F1[Update Config] --> F2[nginx -t] --> F3[nginx reload] --> F4[Traffic Switched]
+    end
+    
+    subgraph Phase7["🧹 Cleanup"]
+        direction LR
+        G1[Wait 5s] --> G2{Errors?}
+        G2 -->|Yes| G3[🔄 Rollback]
+        G2 -->|No| G4[✅ Success] --> G5[Kill Old Set]
+        G3 --> G7[nginx reload]
     end
     
     Phase1 --> Phase2
     Phase2 --> Phase3
+    Phase3 --> Phase4
+    Phase4 --> Phase5
+    Phase5 --> Phase6
+    Phase6 --> Phase7
     
-    style A5 fill:#e3f2fd,stroke:#1976d2,stroke-width:2px
-    style C6 fill:#c8e6c9,stroke:#388e3c,stroke-width:2px
-    style C7 fill:#ffcdd2,stroke:#d32f2f,stroke-width:2px
-    style C5 fill:#fff9c4,stroke:#f57f17,stroke-width:2px
-```
+    style A6 fill:#e3f2fd,stroke:#1976d2,stroke-width:2px
+    style B4 fill:#fff9c4,stroke:#f57f17,stroke-width:2px
+    style B5 fill:#fff9c4,stroke:#f57f17,stroke-width:2px
+    style E4 fill:#ffcdd2,stroke:#d32f2f,stroke-width:2px
+    style E6 fill:#c8e6c9,stroke:#388e3c,stroke-width:2px
+    style F4 fill:#b3e5fc,stroke:#0277bd,stroke-width:2px
+    style G3 fill:#ffcdd2,stroke:#d32f2f,stroke-width:2px
+    style G4 fill:#c8e6c9,stroke:#388e3c,stroke-width:2px
 
 ---
 
