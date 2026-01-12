@@ -856,589 +856,346 @@ GitHub Secrets에 저장하며, 배포 프로세스 실행 시에만 사용한�
 > **참고**: 아래 워크플로우 코드를 사용하기 전에 반드시 **4.4 GitHub Secrets 관리 및 보안** 섹션을 참고하여
 > 필요한 Secrets를 먼저 등록해야 합니다.
 
-### 6.1 Frontend CD 워크플로우
+# CI / CD Pipeline Architecture
+
+본 프로젝트는 **레포지토리 단위 CI 분리 + Backend 중심 통합 CD** 구조를 채택한다.
+
+각 서비스(Frontend / Backend / AI)는 독립적으로 빌드되며,
+
+최종 배포는 Backend 레포지토리의 **Master CD 파이프라인**에서 하나의 세트로 수행된다.
+
+---
+
+## 프로젝트 환경 요약
+
+- **서비스 단계**: MVP 확장 단계
+- **인프라 구조**: 단일 EC2 인스턴스 (4GB RAM)
+- **배포 방식**: Big Bang 기반, Blue/Green 논리 구조
+- **CI 도구**: GitHub Actions
+- **CD 전략**: Backend 중심 통합 배포
+
+---
+
+## 전체 파이프라인 개요
+
+## Deployment Flow Overview
+
+본 CI/CD 파이프라인은 **단일 EC2 환경에서의 안정적인 무중단 배포**를 목표로,
+독립 빌드 → 통합 수집 → 순차 기동 → 원자적 전환 → 자원 회수의 5단계로 구성된다.
+
+---
+
+### [1단계] CI: 독립 빌드
+
+**동작**
+- 각 레포지토리(Frontend, Backend, AI)에서 코드 푸시 시 개별 CI 파이프라인 실행
+- 레포지토리 간 의존성 없이 독립적으로 빌드 수행
+
+**결과**
+- 빌드된 실행 파일(Artifact)을 각 GitHub 저장소에 개별 보관
+- 서비스 단위별로 재사용 가능한 빌드 산출물 확보
+
+---
+
+### [2단계] CD 시작: 통합 수집
+
+**동작**
+- Backend 레포지토리의 Master CD 파이프라인 실행
+- 각 레포지토리에서 **가장 최근 성공한 아티팩트**를 모두 수집
+
+**결과**
+- 신규 또는 기존 최신 버전 서비스로 구성된  
+  **“완벽한 하나의 배포 세트(Frontend + Backend + AI)”** 준비
+
+---
+
+### [3단계] 배포: 순차 기동 (Resource Smoothing)
+
+**동작**
+- 유휴 세트(예: Set B)에 신규 서비스들을 순차적으로 기동
+- 동시에 여러 프로세스를 띄우지 않고 단계별로 실행
+
+**기동 순서**
+1. Backend (기동 후 30초 대기)
+2. AI Server (기동 후 15초 대기)
+3. Frontend (기동 후 10초 대기)
+
+**목적**
+- 4GB RAM 환경에서의 순간 메모리 스파이크 방지
+- OOM(Out Of Memory) 및 서버 다운 리스크 최소화
+
+---
+
+### [4단계] 전환: 원자적 스위칭 (Atomic Switch)
+
+**동작**
+- 신규 세트의 정상 기동 및 헬스 체크 완료 후
+- Nginx 설정 파일의 포트 변수를 **한 번에 교체**하고 Reload 수행
+
+**결과**
+- 트래픽이 기존 세트(Set A)에서 신규 세트(Set B)로 즉시 전환
+- 사용자는 서비스 중단 없이 신규 버전 접속
+
+---
+
+### [5단계] 정리: 자원 회수 (Cleanup)
+
+**동작**
+- 트래픽 전환 성공 직후
+- 기존 세트(Set A)의 모든 프로세스를 즉시 종료
+
+**결과**
+- 불필요한 프로세스 제거로 메모리 자원 즉각 반환
+- 평시 메모리 사용량 약 **1.3GB 수준** 유지
+
+
+---
+
+## 1. Frontend Repository – CI (`ci-frontend.yml`)
+
+### 역할
+
+- Frontend 빌드 수행
+- 배포에 필요한 결과물 패키징
+- GitHub Artifact 업로드
+- (선택) 통합 CD 트리거의 기반 제공
+
+### Workflow
 
 ```yaml
-name: CD - Frontend (Next.js)
+name: Frontend CI
 
 on:
-  workflow_run:
-    workflows: ["Frontend CI"]
-    types:
-      - completed
-    branches:
-      - main
-  workflow_dispatch:
-
-env:
-  DEPLOY_PATH: /home/ubuntu/doctori/frontend
-  ARTIFACT_NAME: frontend-build-${{ github.sha }}
-  SERVICE_NAME: doctori-frontend
+  push:
+    branches: [main]
 
 jobs:
-  deploy:
+  build-and-upload:
     runs-on: ubuntu-latest
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
-
     steps:
-      - name: Download CI artifact
-        uses: dawidd6/action-download-artifact@v2
-        with:
-          workflow: frontend-ci.yml
-          run_id: ${{ github.event.workflow_run.id }}
-          name: frontend-build-${{ github.event.workflow_run.head_sha }}
+      - uses: actions/checkout@v4
 
-      - name: Rename artifact for deployment
+      - name: Install and Build
         run: |
-          mv frontend-build-*.tar.gz frontend-build.tar.gz
+          npm ci
+          npm run build
 
-      - name: Copy artifact to server
+      - name: Package for Deployment
+        run: tar -czf frontend-build.tar.gz .next public package.json package-lock.json next.config.js
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-build
+          path: frontend-build.tar.gz
+          retention-days: 1
+```
+
+## 2. AI Server Repository – CI (`ci-ai.yml`)
+
+### 역할
+
+- AI 서버 소스 패키징
+- 배포 가능한 아티팩트 생성
+- GitHub Artifact 업로드
+
+### Workflow
+
+```yaml
+name: AI Server CI
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package for Deployment
+        run: tar -czf ai-build.tar.gz app/ requirements.txt main.py
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-build
+          path: ai-build.tar.gz
+          retention-days: 1
+```
+
+## 3. Backend Repository – CI (`ci-backend.yml`)
+
+### 역할
+
+- Backend 애플리케이션 빌드
+- 실행 가능한 JAR 생성
+- 통합 CD 파이프라인의 기준 아티팩트 제공
+
+### Workflow
+
+```yaml
+name: Backend CI
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Build with Gradle
+        run: ./gradlew build -x test
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-jar
+          path: build/libs/*.jar
+          retention-days: 1
+```
+## 4. Backend Repository – Full-stack CD (`cd-fullstack.yml`)
+
+### 역할
+
+- 모든 레포지토리의 최신 아티팩트 수집
+- EC2 단일 인스턴스에 통합 배포
+- **Blue / Green 기반 무중단 스위칭 수행**
+
+---
+
+### Required Secrets
+
+| Name | Description |
+|------|-------------|
+| `EC2_HOST` | EC2 Public IP 또는 Domain |
+| `EC2_SSH_KEY` | EC2 접속용 SSH Private Key |
+| `ACTION_TOKEN` | 타 레포지토리 접근용 GitHub PAT |
+
+---
+
+### Workflow
+
+```yaml
+name: Full-stack Master CD
+
+on:
+  workflow_dispatch: # 수동 실행
+  repository_dispatch: # 타 레포(FE, AI)에서 호출 가능
+    types: [fullstack_deploy]
+
+jobs:
+  integrate-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      # 1. 모든 레포지토리에서 아티팩트 수집
+      - name: Download Backend Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-jar
+          path: ./artifacts/be
+
+      - name: Download Frontend Artifact
+        uses: dawidd6/action-download-artifact@v3
+        with:
+          github_token: ${{ secrets.ACTION_TOKEN }}
+          repo: 사용자/frontend-repo # 실제 경로로 수정
+          name: frontend-build
+          path: ./artifacts/fe
+
+      - name: Download AI Artifact
+        uses: dawidd6/action-download-artifact@v3
+        with:
+          github_token: ${{ secrets.ACTION_TOKEN }}
+          repo: 사용자/ai-repo # 실제 경로로 수정
+          name: ai-build
+          path: ./artifacts/ai
+
+      # 2. 서버 전송
+      - name: Transfer to EC2
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USERNAME }}
+          username: ubuntu
           key: ${{ secrets.EC2_SSH_KEY }}
-          source: frontend-build.tar.gz
-          target: /tmp/
+          source: "./artifacts/**"
+          target: "/tmp/deploy-package"
 
-      - name: Deploy to EC2
+      # 3. 무중단 세트 전환 실행
+      - name: Execute Blue / Green Deployment
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USERNAME }}
+          username: ubuntu
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
             set -e
-
-            echo "=== Starting Frontend Deployment ==="
-
-            # 배포 디렉토리 생성
-            mkdir -p ${{ env.DEPLOY_PATH }}/releases
-            mkdir -p ${{ env.DEPLOY_PATH }}/backup
-
-            # 타임스탬프 생성
-            TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-            RELEASE_DIR=${{ env.DEPLOY_PATH }}/releases/release_${TIMESTAMP}
-
-            # 새 릴리즈 디렉토리 생성 및 아티팩트 압축 해제
-            mkdir -p ${RELEASE_DIR}
-            tar -xzf /tmp/frontend-build.tar.gz -C ${RELEASE_DIR}
-
-            # 환경 변수 파일 복사 (기존에 설정된 경우)
-            if [ -f ${{ env.DEPLOY_PATH }}/current/.env.production ]; then
-              cp ${{ env.DEPLOY_PATH }}/current/.env.production ${RELEASE_DIR}/.env.production
-            fi
-
-            # 현재 실행 중인 버전 백업
-            if [ -L ${{ env.DEPLOY_PATH }}/current ]; then
-              BACKUP_PATH=${{ env.DEPLOY_PATH }}/backup/backup_${TIMESTAMP}
-              cp -rL ${{ env.DEPLOY_PATH }}/current ${BACKUP_PATH}
-              echo "Backup created at: ${BACKUP_PATH}"
-            fi
-
-            # 서비스 중지
-            echo "Stopping frontend service..."
-            pm2 stop ${{ env.SERVICE_NAME }} || true
-
-            # 심볼릭 링크 업데이트 (원자적 교체)
-            ln -sfn ${RELEASE_DIR} ${{ env.DEPLOY_PATH }}/current
-
-            # 의존성 재설치 (production only)
-            cd ${{ env.DEPLOY_PATH }}/current
-            npm ci --production
-
-            # 서비스 시작
-            echo "Starting frontend service..."
-            cd ${{ env.DEPLOY_PATH }}/current
-            pm2 start npm --name "${{ env.SERVICE_NAME }}" -- start || pm2 restart ${{ env.SERVICE_NAME }}
-
-            # 헬스체크
-            echo "Running health check..."
-            sleep 5
-
-            if pm2 list | grep -q "${{ env.SERVICE_NAME }}.*online"; then
-              echo "✅ Deployment successful!"
-
-              # 오래된 릴리즈 정리 (최근 5개만 유지)
-              cd ${{ env.DEPLOY_PATH }}/releases
-              ls -t | tail -n +6 | xargs -r rm -rf
-
-              # 오래된 백업 정리 (최근 3개만 유지)
-              cd ${{ env.DEPLOY_PATH }}/backup
-              ls -t | tail -n +4 | xargs -r rm -rf
+            
+            # 현재 가동 중인 포트 확인 (Nginx 설정 참조)
+            CURR_BE_PORT=$(grep "be_port" /etc/nginx/conf.d/service-env.inc | awk '{print $3}' | tr -d ';')
+            
+            if [ "$CURR_BE_PORT" == "8080" ]; then
+              TARGET="B"; BE_P=8081; FE_P=3001; AI_P=5001
+              OLD_BE_P=8080; OLD_FE_P=3000; OLD_AI_P=5000
             else
-              echo "❌ Deployment failed! Service is not running."
-
-              # 롤백
-              if [ -L ${{ env.DEPLOY_PATH }}/backup/backup_${TIMESTAMP} ]; then
-                echo "Rolling back to previous version..."
-                ln -sfn ${{ env.DEPLOY_PATH }}/backup/backup_${TIMESTAMP} ${{ env.DEPLOY_PATH }}/current
-                cd ${{ env.DEPLOY_PATH }}/current
-                pm2 start npm --name "${{ env.SERVICE_NAME }}" -- start || pm2 restart ${{ env.SERVICE_NAME }}
-              fi
-
+              TARGET="A"; BE_P=8080; FE_P=3000; AI_P=5000
+              OLD_BE_P=8081; OLD_FE_P=3001; OLD_AI_P=5001
+            fi
+            
+            echo "🎯 Target Set: $TARGET (BE:$BE_P, FE:$FE_P, AI:$AI_P)"
+            ROOT="/home/ubuntu/app/set-${TARGET,,}"
+            mkdir -p $ROOT/be $ROOT/fe $ROOT/ai
+            
+            # 아티팩트 압축 해제 및 배치
+            cp /tmp/deploy-package/artifacts/be/*.jar $ROOT/be/app.jar
+            tar -xzf /tmp/deploy-package/artifacts/fe/frontend-build.tar.gz -C $ROOT/fe
+            tar -xzf /tmp/deploy-package/artifacts/ai/ai-build.tar.gz -C $ROOT/ai
+            
+            # 순차 기동 (4GB RAM 보호)
+            echo "1️⃣ Starting Backend..."
+            nohup java -Xmx768m -jar $ROOT/be/app.jar --server.port=$BE_P > $ROOT/be/be.log 2>&1 &
+            sleep 30
+            
+            echo "2️⃣ Starting AI Server..."
+            pm2 start $ROOT/ai/main.py --name "ai-$TARGET" -- --port $AI_P
+            sleep 15
+            
+            echo "3️⃣ Starting Frontend..."
+            cd $ROOT/fe && pm2 start npm --name "fe-$TARGET" -- start -- -p $FE_P
+            sleep 10
+            
+            # 헬스체크 및 트래픽 전환
+            if curl -f http://localhost:$BE_P/actuator/health; then
+              echo "✅ Set $TARGET is Healthy. Switching Nginx..."
+              printf "set \$be_port $BE_P;\nset \$fe_port $FE_P;\nset \$ai_port $AI_P;" | sudo tee /etc/nginx/conf.d/service-env.inc
+              sudo nginx -t && sudo systemctl reload nginx
+              
+              # 구버전 즉시 종료
+              echo "🧹 Cleaning up Old Set..."
+              pm2 delete "fe-$( [ "$TARGET" == "A" ] && echo "B" || echo "A" )" || true
+              pm2 delete "ai-$( [ "$TARGET" == "A" ] && echo "B" || echo "A" )" || true
+              pkill -f "java.*$OLD_BE_P" || true
+            else
+              echo "❌ Health check failed. Rolling back..."
+              pm2 delete "fe-$TARGET" "ai-$TARGET" || true
+              pkill -f "java.*$BE_P" || true
               exit 1
             fi
-
-            # 임시 파일 정리
-            rm -f /tmp/frontend-build.tar.gz
-
-            echo "=== Frontend Deployment Complete ==="
-
-      - name: Notify deployment status
-        if: always()
-        run: |
-          if [ "${{ job.status }}" == "success" ]; then
-            echo "✅ Frontend deployment completed successfully"
-          else
-            echo "❌ Frontend deployment failed"
-          fi
-```
-
-### 6.2 Backend CD 워크플로우
-
-```yaml
-name: CD - Backend (Spring Boot)
-
-on:
-  workflow_run:
-    workflows: ["Backend CI"]
-    types:
-      - completed
-    branches:
-      - main
-  workflow_dispatch:
-
-env:
-  DEPLOY_PATH: /home/ubuntu/doctori/backend
-  SERVICE_NAME: doctori-backend
-  JAR_NAME: doctori-backend.jar
-
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
-
-    steps:
-      - name: Download CI artifact
-        uses: dawidd6/action-download-artifact@v2
-        with:
-          workflow: backend-ci.yml
-          run_id: ${{ github.event.workflow_run.id }}
-          name: backend-jar-${{ github.event.workflow_run.head_sha }}
-
-      - name: Rename artifact for deployment
-        run: |
-          mkdir -p artifact
-          mv *.jar artifact/${{ env.JAR_NAME }}
-
-      - name: Copy artifact to server
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USERNAME }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          source: artifact/${{ env.JAR_NAME }}
-          target: /tmp/
-
-      - name: Deploy to EC2
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USERNAME }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          script: |
-            set -e
-
-            echo "=== Starting Backend Deployment ==="
-
-            # 배포 디렉토리 생성
-            mkdir -p ${{ env.DEPLOY_PATH }}/releases
-            mkdir -p ${{ env.DEPLOY_PATH }}/backup
-            mkdir -p ${{ env.DEPLOY_PATH }}/logs
-
-            # 타임스탬프 생성
-            TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-            RELEASE_DIR=${{ env.DEPLOY_PATH }}/releases/release_${TIMESTAMP}
-
-            # 새 릴리즈 디렉토리 생성 및 JAR 파일 복사
-            mkdir -p ${RELEASE_DIR}
-            cp /tmp/artifact/${{ env.JAR_NAME }} ${RELEASE_DIR}/${{ env.JAR_NAME }}
-
-            # 환경 변수 파일 복사 (application.yml, application-prod.yml 등)
-            if [ -f ${{ env.DEPLOY_PATH }}/config/application-prod.yml ]; then
-              mkdir -p ${RELEASE_DIR}/config
-              cp ${{ env.DEPLOY_PATH }}/config/application-prod.yml ${RELEASE_DIR}/config/
-            fi
-
-            # 현재 실행 중인 버전 백업
-            if [ -L ${{ env.DEPLOY_PATH }}/current ]; then
-              BACKUP_PATH=${{ env.DEPLOY_PATH }}/backup/backup_${TIMESTAMP}
-              mkdir -p ${BACKUP_PATH}
-              cp -L ${{ env.DEPLOY_PATH }}/current/${{ env.JAR_NAME }} ${BACKUP_PATH}/
-              echo "Backup created at: ${BACKUP_PATH}"
-            fi
-
-            # 현재 실행 중인 프로세스 PID 확인
-            if [ -f ${{ env.DEPLOY_PATH }}/application.pid ]; then
-              OLD_PID=$(cat ${{ env.DEPLOY_PATH }}/application.pid)
-              if ps -p $OLD_PID > /dev/null 2>&1; then
-                echo "Stopping backend service (PID: $OLD_PID)..."
-                kill -15 $OLD_PID
-
-                # Graceful shutdown 대기 (최대 30초)
-                for i in {1..30}; do
-                  if ! ps -p $OLD_PID > /dev/null 2>&1; then
-                    echo "Service stopped gracefully"
-                    break
-                  fi
-                  sleep 1
-                done
-
-                # 강제 종료
-                if ps -p $OLD_PID > /dev/null 2>&1; then
-                  echo "Force killing service..."
-                  kill -9 $OLD_PID
-                fi
-              fi
-            fi
-
-            # 심볼릭 링크 업데이트 (원자적 교체)
-            ln -sfn ${RELEASE_DIR} ${{ env.DEPLOY_PATH }}/current
-
-            # 서비스 시작
-            echo "Starting backend service..."
-            cd ${{ env.DEPLOY_PATH }}/current
-
-            # Java 옵션 설정 (메모리 제한)
-            JAVA_OPTS="-Xms512m -Xmx1024m"
-            JAVA_OPTS="$JAVA_OPTS -XX:+UseG1GC"
-            JAVA_OPTS="$JAVA_OPTS -Dspring.profiles.active=prod"
-            JAVA_OPTS="$JAVA_OPTS -Dserver.port=8080"
-
-            # 백그라운드로 실행
-            nohup java $JAVA_OPTS -jar ${{ env.JAR_NAME }} \
-              > ${{ env.DEPLOY_PATH }}/logs/application.log 2>&1 &
-
-            # PID 저장
-            echo $! > ${{ env.DEPLOY_PATH }}/application.pid
-            NEW_PID=$(cat ${{ env.DEPLOY_PATH }}/application.pid)
-            echo "Service started with PID: $NEW_PID"
-
-            # 헬스체크 (최대 60초 대기)
-            echo "Running health check..."
-            HEALTH_CHECK_URL="http://localhost:8080/actuator/health"
-
-            for i in {1..60}; do
-              sleep 2
-
-              # 프로세스 실행 확인
-              if ! ps -p $NEW_PID > /dev/null 2>&1; then
-                echo "❌ Service process died unexpectedly!"
-                echo "Last 50 lines of log:"
-                tail -50 ${{ env.DEPLOY_PATH }}/logs/application.log
-
-                # 롤백
-                if [ -f ${BACKUP_PATH}/${{ env.JAR_NAME }} ]; then
-                  echo "Rolling back to previous version..."
-                  ln -sfn ${BACKUP_PATH} ${{ env.DEPLOY_PATH }}/current
-                  cd ${{ env.DEPLOY_PATH }}/current
-                  nohup java $JAVA_OPTS -jar ${{ env.JAR_NAME }} \
-                    > ${{ env.DEPLOY_PATH }}/logs/application.log 2>&1 &
-                  echo $! > ${{ env.DEPLOY_PATH }}/application.pid
-                fi
-
-                exit 1
-              fi
-
-              # HTTP 헬스체크
-              if curl -f -s $HEALTH_CHECK_URL > /dev/null 2>&1; then
-                echo "✅ Deployment successful!"
-                echo "Health check passed at: $HEALTH_CHECK_URL"
-
-                # 오래된 릴리즈 정리 (최근 5개만 유지)
-                cd ${{ env.DEPLOY_PATH }}/releases
-                ls -t | tail -n +6 | xargs -r rm -rf
-
-                # 오래된 백업 정리 (최근 3개만 유지)
-                cd ${{ env.DEPLOY_PATH }}/backup
-                ls -t | tail -n +4 | xargs -r rm -rf
-
-                # 임시 파일 정리
-                rm -f /tmp/artifact/${{ env.JAR_NAME }}
-
-                echo "=== Backend Deployment Complete ==="
-                exit 0
-              fi
-
-              echo "Waiting for service to be ready... ($i/60)"
-            done
-
-            # 헬스체크 실패
-            echo "❌ Health check failed after 120 seconds"
-            echo "Last 50 lines of log:"
-            tail -50 ${{ env.DEPLOY_PATH }}/logs/application.log
-
-            # 프로세스 종료
-            if ps -p $NEW_PID > /dev/null 2>&1; then
-              kill -9 $NEW_PID
-            fi
-
-            # 롤백
-            if [ -f ${BACKUP_PATH}/${{ env.JAR_NAME }} ]; then
-              echo "Rolling back to previous version..."
-              ln -sfn ${BACKUP_PATH} ${{ env.DEPLOY_PATH }}/current
-              cd ${{ env.DEPLOY_PATH }}/current
-              nohup java $JAVA_OPTS -jar ${{ env.JAR_NAME }} \
-                > ${{ env.DEPLOY_PATH }}/logs/application.log 2>&1 &
-              echo $! > ${{ env.DEPLOY_PATH }}/application.pid
-            fi
-
-            exit 1
-
-      - name: Notify deployment status
-        if: always()
-        run: |
-          if [ "${{ job.status }}" == "success" ]; then
-            echo "✅ Backend deployment completed successfully"
-          else
-            echo "❌ Backend deployment failed"
-          fi
-```
-
-### 6.3 AI Server CD 워크플로우
-
-```yaml
-name: CD - AI Server (FastAPI)
-
-on:
-  workflow_run:
-    workflows: ["AI Server CI"]
-    types:
-      - completed
-    branches:
-      - main
-  workflow_dispatch:
-
-env:
-  DEPLOY_PATH: /home/ubuntu/doctori/ai-server
-  SERVICE_NAME: doctori-ai
-
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
-
-    steps:
-      - name: Download CI artifact
-        uses: dawidd6/action-download-artifact@v2
-        with:
-          workflow: ai-server-ci.yml
-          run_id: ${{ github.event.workflow_run.id }}
-          name: ai-server-snapshot-${{ github.event.workflow_run.head_sha }}
-
-      - name: Create deployment package
-        run: |
-          tar -czf ai-server-snapshot.tar.gz app/ pyproject.toml poetry.lock
-
-      - name: Copy artifact to server
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USERNAME }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          source: ai-server-snapshot.tar.gz
-          target: /tmp/
-
-      - name: Deploy to EC2
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USERNAME }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          script: |
-            set -e
-
-            echo "=== Starting AI Server Deployment ==="
-
-            # 배포 디렉토리 생성
-            mkdir -p ${{ env.DEPLOY_PATH }}/releases
-            mkdir -p ${{ env.DEPLOY_PATH }}/backup
-            mkdir -p ${{ env.DEPLOY_PATH }}/logs
-
-            # 타임스탬프 생성
-            TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-            RELEASE_DIR=${{ env.DEPLOY_PATH }}/releases/release_${TIMESTAMP}
-
-            # 새 릴리즈 디렉토리 생성 및 아티팩트 압축 해제
-            mkdir -p ${RELEASE_DIR}
-            tar -xzf /tmp/ai-server-snapshot.tar.gz -C ${RELEASE_DIR}
-
-            # 환경 변수 파일 복사
-            if [ -f ${{ env.DEPLOY_PATH }}/config/.env.production ]; then
-              mkdir -p ${RELEASE_DIR}/config
-              cp ${{ env.DEPLOY_PATH }}/config/.env.production ${RELEASE_DIR}/.env
-            fi
-
-            # 현재 실행 중인 버전 백업
-            if [ -L ${{ env.DEPLOY_PATH }}/current ]; then
-              BACKUP_PATH=${{ env.DEPLOY_PATH }}/backup/backup_${TIMESTAMP}
-              cp -rL ${{ env.DEPLOY_PATH }}/current ${BACKUP_PATH}
-              echo "Backup created at: ${BACKUP_PATH}"
-            fi
-
-            # 가상환경 생성 및 의존성 설치
-            echo "Setting up Python virtual environment..."
-            cd ${RELEASE_DIR}
-            python3.11 -m venv venv
-            source venv/bin/activate
-            pip install --upgrade pip
-            pip install -r requirements.txt
-            deactivate
-
-            # 서비스 중지
-            echo "Stopping AI server service..."
-            pm2 stop ${{ env.SERVICE_NAME }} || true
-
-            # 심볼릭 링크 업데이트 (원자적 교체)
-            ln -sfn ${RELEASE_DIR} ${{ env.DEPLOY_PATH }}/current
-
-            # 서비스 시작 스크립트 생성
-            cat > ${{ env.DEPLOY_PATH }}/current/start.sh << 'EOF'
-            #!/bin/bash
-            cd ${{ env.DEPLOY_PATH }}/current
-            source venv/bin/activate
-
-            # Uvicorn 옵션 설정
-            uvicorn app.main:app \
-              --host 0.0.0.0 \
-              --port 8000 \
-              --workers 2 \
-              --log-level info \
-              --access-log \
-              --log-config logging.conf
-            EOF
-
-            chmod +x ${{ env.DEPLOY_PATH }}/current/start.sh
-
-            # 서비스 시작
-            echo "Starting AI server service..."
-            cd ${{ env.DEPLOY_PATH }}/current
-            pm2 start start.sh --name "${{ env.SERVICE_NAME }}" --interpreter bash || pm2 restart ${{ env.SERVICE_NAME }}
-
-            # 헬스체크 (최대 60초 대기)
-            echo "Running health check..."
-            HEALTH_CHECK_URL="http://localhost:8000/health"
-
-            for i in {1..30}; do
-              sleep 2
-
-              # 프로세스 실행 확인
-              if ! pm2 list | grep -q "${{ env.SERVICE_NAME }}.*online"; then
-                echo "❌ Service process is not running!"
-                echo "PM2 status:"
-                pm2 list
-                echo "Last 50 lines of log:"
-                pm2 logs ${{ env.SERVICE_NAME }} --lines 50 --nostream
-
-                # 롤백
-                if [ -d ${BACKUP_PATH} ]; then
-                  echo "Rolling back to previous version..."
-                  ln -sfn ${BACKUP_PATH} ${{ env.DEPLOY_PATH }}/current
-                  cd ${{ env.DEPLOY_PATH }}/current
-                  pm2 start start.sh --name "${{ env.SERVICE_NAME }}" --interpreter bash || pm2 restart ${{ env.SERVICE_NAME }}
-                fi
-
-                exit 1
-              fi
-
-              # HTTP 헬스체크
-              if curl -f -s $HEALTH_CHECK_URL > /dev/null 2>&1; then
-                echo "✅ Deployment successful!"
-                echo "Health check passed at: $HEALTH_CHECK_URL"
-
-                # 오래된 릴리즈 정리 (최근 5개만 유지)
-                cd ${{ env.DEPLOY_PATH }}/releases
-                ls -t | tail -n +6 | xargs -r rm -rf
-
-                # 오래된 백업 정리 (최근 3개만 유지)
-                cd ${{ env.DEPLOY_PATH }}/backup
-                ls -t | tail -n +4 | xargs -r rm -rf
-
-                # 임시 파일 정리
-                rm -f /tmp/ai-server-snapshot.tar.gz
-
-                echo "=== AI Server Deployment Complete ==="
-                exit 0
-              fi
-
-              echo "Waiting for service to be ready... ($i/30)"
-            done
-
-            # 헬스체크 실패
-            echo "❌ Health check failed after 60 seconds"
-            echo "PM2 status:"
-            pm2 list
-            echo "Last 50 lines of log:"
-            pm2 logs ${{ env.SERVICE_NAME }} --lines 50 --nostream
-
-            # 서비스 중지
-            pm2 stop ${{ env.SERVICE_NAME }}
-
-            # 롤백
-            if [ -d ${BACKUP_PATH} ]; then
-              echo "Rolling back to previous version..."
-              ln -sfn ${BACKUP_PATH} ${{ env.DEPLOY_PATH }}/current
-              cd ${{ env.DEPLOY_PATH }}/current
-              pm2 start start.sh --name "${{ env.SERVICE_NAME }}" --interpreter bash || pm2 restart ${{ env.SERVICE_NAME }}
-            fi
-
-            exit 1
-
-      - name: Notify deployment status
-        if: always()
-        run: |
-          if [ "${{ job.status }}" == "success" ]; then
-            echo "✅ AI Server deployment completed successfully"
-          else
-            echo "❌ AI Server deployment failed"
-          fi
-```
-
-### 6.4 워크플로우 파일 배치 방법
-
-생성된 3개의 워크플로우 YAML 파일을 프로젝트의 `.github/workflows/` 디렉토리에 배치한다.
-
-**디렉토리 구조**:
-```
-your-repository/
-├── .github/
-│   └── workflows/
-│       ├── cd-pipeline-frontend.yml
-│       ├── cd-pipeline-backend.yml
-│       └── cd-pipeline-ai-server.yml
-├── frontend/
-├── backend/
-└── ai-server/
-```
-
-**배치 명령어**:
-```bash
-# 프로젝트 루트에서 실행
-mkdir -p .github/workflows
-
-# 워크플로우 파일 생성 (위의 코드 복사)
-# 예: vim .github/workflows/cd-pipeline-frontend.yml
-
-# Git에 추가 및 커밋
-git add .github/workflows/
-git commit -m "feat: add CD pipelines for Frontend, Backend, AI"
-git push origin main
 ```
 
 ---
 
-## 7. 결론 및 향후 계획 (수정안)
+## 7. 결론 및 향후 계획 
 
 ### 7.1 의사결정 요약
 
