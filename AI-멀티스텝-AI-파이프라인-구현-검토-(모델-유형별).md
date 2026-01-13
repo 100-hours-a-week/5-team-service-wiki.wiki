@@ -1,1 +1,147 @@
-.
+## 1. 설계한 멀티스텝 체인/파이프라인의 다이어그램
+### 1-1. 실시간 AI 기능(토론 주제 추천, 채팅 요약, 독후감 검증, 퀴즈 생성)
+<img width="1266" height="756" alt="스크린샷 2026-01-13 오전 11 01 30" src="https://github.com/user-attachments/assets/60da36b9-1351-4804-b167-4acc492bcd88" />
+
+### 파이프라인 요약
+- **독후감 검증**: 규칙 검사 → KURE-v1/FAISS 검색 → Gemini/local llm 사실 검증 → 최종 승인
+- **채팅 요약**: 메시지 풀링 → Gemini/local llm 누적 요약 → DB 업데이트
+- **퀴즈 생성**: 도서 정보 입력 → Gemini/local llm 퀴즈 생성 → 유저 반환
+- **토론 추천**: 독후감 입력 → Gemini/local llm 맥락 분석 → 주제 생성 → 유저 반환
+### 1-2. 추천 시스템
+<img width="363" height="714" alt="스크린샷 2026-01-13 오전 11 03 45" src="https://github.com/user-attachments/assets/3b63649f-2411-453d-aebd-7ab19c3dcff4" />
+
+### 파이프라인 요약
+#### **V2: 의미 기반 검색**
+
+- **텍스트화**: RDBMS의 정형 데이터를 KURE-v1 모델이 이해할 수 있도록 문장 형태로 결합.
+- **KURE-v1 임베딩**: 유저의 취향(Query)과 모임의 특징(Document)을 동일한 벡터 공간에 좌표로 찍음.
+- **FAISS 검색**: "스릴러를 좋아하는 유저"와 "추리 소설 모임" 사이의 거리를 계산하여 유사도가 높은 후보군을 1차로 선별.
+
+#### **V3: 머신러닝 재정렬**
+
+- **LightGBM 활용**: FAISS가 찾아낸 후보들이 '의미적'으로는 비슷할지라도, 실제 유저가 '클릭'하거나 '참여'할지는 별개의 문제.
+- **피처 결합**: 유저의 최근 접속 시간, 과거 모임 참여 횟수, 선호 연령대 등 RDBMS의 로그 데이터를 LightGBM에 입력.
+- **품질 개선**: 임베딩 유사도 점수와 LightGBM의 예측 점수를 합산하여, 유저가 실제로 활동할 가능성이 가장 높은 **최종 Top-4**를 정밀하게 추림.
+
+## 2. 사용한 모델·도구·프레임워크 목록, 선택 이유와 기대 효과
+
+구분 | 선택 기술 | 주요 역할 및 선정 이유
+-- | -- | --
+LLM | Gemini-2.5-Flash | [저비용 고효율] 100만 토큰의 방대한 컨텍스트 창을 활용하여 독후감의 최종 결과물 생성 및 고난도 추론 담당.
+Vector DB | FAISS | [고속 검색] 로컬 메모리 기반의 초고속 연산 및 별도 비용 없는 오픈소스. FastAPI와의 완벽한 호환성 및 파일 기반의 간편한 데이터 관리.
+Embedding | KURE-v1 | [한국어 특화] 8,192 토큰 지원,한국어 SOTA 성능 기반 정밀한 유저 취향 분석, 독후감 임베딩 및 2.2GB의 가벼운 용량.
+Ranking | LightGBM | [정밀 추천] 숫자/카테고리 데이터 기반의 2단계 랭킹 모델. FAISS가 추출한 후보군 중 유저의 실제 가입 확률(클릭률)이 가장 높은 항목을 최종 선별.
+Local LLM | Llama 3.1 8B / Qwen 2.5 8B | [비용 최적화] 독후감 논리 검증, 퀴즈 생성 등 빈번한 반복 작업을 로컬 GPU로 처리하여 Gemini API 호출 비용 최소화 및 무제한 작업 수행.
+
+## 3. 추천 시스템 구현 코드의 일부
+```python
+import numpy as np
+import faiss
+import lightgbm as lgb
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+from sentence_transformers import SentenceTransformer
+from typing import List, Dict
+
+# 1. 초기화 및 모델 로드
+app = FastAPI()
+
+# KURE-v1: 한국어 8,192 토큰 지원 임베딩 모델 (RunPod GPU 사용 권장)
+# nlpai-lab/KURE-v1 모델명을 사용하거나 로컬 경로를 지정하세요.
+embed_model = SentenceTransformer('nlpai-lab/KURE-v1', device='cuda')
+
+# FAISS 인덱스 초기화 (KURE-v1 출력 차원: 1024 / bge-m3 기반)
+dimension = 1024
+index = faiss.IndexFlatIP(dimension) # 코사인 유사도용 Inner Product 인덱스
+faiss.normalize_L2(np.zeros((1, dimension)).astype('float32')) # 정규화 준비
+
+# LightGBM 모델 로드 (학습된 모델 파일이 있다고 가정)
+# lgbm_ranker = lgb.Booster(model_file='lgbm_model.txt')
+# 테스트를 위한 가상 모델 (현업에서는 실제 로그 데이터로 학습된 모델 사용)
+class MockLGBM:
+    def predict(self, features): return np.random.rand(len(features))
+lgbm_ranker = MockLGBM()
+
+# 데이터 모델 정의
+class UserProfile(BaseModel):
+    user_id: str
+    interests: List[str]
+    past_activities: List[str]
+
+class RecommendRequest(BaseModel):
+    user_id: str
+
+# 2. 핵심 로직 함수
+def get_user_query_text(profile: UserProfile) -> str:
+    """유저 온보딩 정보를 임베딩용 텍스트로 변환 (V2)"""
+    return f"관심사: {', '.join(profile.interests)}. 활동 이력: {'. '.join(profile.past_activities)}"
+
+def fetch_features_for_ranking(user_id: str, club_ids: List[int]) -> np.ndarray:
+    """LightGBM 입력을 위한 정형 데이터 피처 생성 (V3)"""
+    # 실제 환경: RDBMS에서 유저 로그(클릭률, 체류시간 등)와 모임 정보를 가져와 결합
+    # 여기서는 샘플로 무작위 피처 생성 (예: [유저연령, 모임인기도, 태그일치도...])
+    return np.random.rand(len(club_ids), 10) 
+
+# 3. API 엔드포인트
+@app.post("/recommend")
+async def recommend_clubs(request: RecommendRequest):
+    try:
+        # STEP 1: 유저 정보 조회 및 텍스트화 (V2)
+        # mock_user_data = db.query(request.user_id) 
+        mock_user = UserProfile(user_id=request.user_id, interests=["스릴러", "심리학"], past_activities=["정유정 작가 북토크 참여"])
+        query_text = get_user_query_text(mock_user)
+
+        # STEP 2: KURE-v1 임베딩 생성 (V2)
+        user_embedding = embed_model.encode([query_text], normalize_embeddings=True)
+        
+        # STEP 3: FAISS Top-N 검색 (V2 후보군 추출)
+        top_n = 50
+        distances, indices = index.search(user_embedding.astype('float32'), top_n)
+        candidate_ids = indices[0].tolist()
+        v2_scores = distances[0].tolist()
+
+        # STEP 4: LightGBM Re-ranking (V3 정밀 재정렬)
+        # FAISS에서 뽑힌 후보들만 대상으로 정밀 계산
+        features = fetch_features_for_ranking(request.user_id, candidate_ids)
+        lgbm_scores = lgbm_ranker.predict(features)
+
+        # STEP 5: 최종 점수 합산 및 Top-4 선별
+        # 임베딩 유사도(v2_scores)와 유저 로그 점수(lgbm_scores)를 가중합산
+        final_scores = []
+        for i in range(len(candidate_ids)):
+            combined_score = (v2_scores[i] * 0.4) + (lgbm_scores[i] * 0.6)
+            final_scores.append((candidate_ids[i], combined_score))
+        
+        # 점수 순 정렬 후 상위 4개 추출
+        final_scores.sort(key=lambda x: x[1], reverse=True)
+        top_4_clubs = [{"club_id": int(cid), "score": float(sc)} for cid, sc in final_scores[:4]]
+
+        return {
+            "status": "success",
+            "user_id": request.user_id,
+            "recommendations": top_4_clubs
+        }
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+# 서버 실행 (터미널에서 실행 시: uvicorn filename:app --reload)
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)
+```
+### 4. 멀티스텝 구조 도입으로 기대되는 이점과 서비스 요구와의 관련성
+
+#### 1. 서비스 요구와의 관련성 (왜 필요한가?)
+
+- **독후감 검증의 신뢰도 확보**: 독후감은 단순한 텍스트 분석만으로 '직접 읽었는지' 판단하기 어려움. **RAG(근거 수집) → 사실 검증 → 최종 판독**이라는 멀티스텝을 거쳐야만 Gemini(로컬 llm)가 도서 원문이라는 '정답지'를 보고 정확한 판결을 내릴 수 있음
+- **추천의 개인화 수준 극대화**: 의미적 유사도(FAISS)만으로는 유저가 실제로 참여할 확률을 맞추기 어려움. **벡터 검색(V2) → ML 재정렬(V3)** 스텝을 분리해야 유저의 로그 데이터(LightGBM)를 반영한 고도화된 추천 가능
+
+#### 2. 멀티스텝 도입으로 기대되는 핵심 이점
+
+1. 환각 방지 및 정확도 향상
+    - **이유**: LLM은 학습하지 않은 책에 대한 거짓말 가능성.
+    - **이점**: **RAG 스텝**을 통해 도서 원문을 LLM의 컨텍스트에 직접 넣어줌으로써, LLM이 '기억'이 아닌 '제시된 근거'에 기반해 답변하게 만들어 검증 오류를 최소화.
+2. 시스템 확장성
+    - **이유**: 서비스가 커지면 데이터와 로직이 복잡
+    - **이점**: 검증 로직과 추천 로직이 단계별로 모듈화되어 있어, 나중에 예를 들어 'LightGBM' 피처를 수정할 때 전체 시스템을 건드리지 않고 해당 단계만 업데이트하면 됩니다.
