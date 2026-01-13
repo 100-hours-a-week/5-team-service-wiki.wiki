@@ -398,7 +398,7 @@ server {
 
 ####  실행 단계: Master Process의 설정 로드
 
-- **설정 업데이트**: Master Process는 새롭게 구성된 **Set B(신규 FE + 기존 BE + 기존 AI)**가 점유한 3개의 신규 포트 정보를 읽어들입니다.
+- **설정 업데이트**: Master Process는 새롭게 구성된 Set B(신규 FE + 기존 BE + 기존 AI)가 점유한 3개의 신규 포트 정보를 읽어들입니다.
 - **무중단 준비**: 이 과정에서 기존 서비스(Set A)는 중단되지 않고 그대로 트래픽을 처리하며, Master Process는 새로운 Worker를 띄울 준비만 마칩니다.
 
 ---
@@ -406,7 +406,7 @@ server {
 ####  전환 단계: Worker Processes의 세대 교체 (Handover)
 
 - **Old Workers (Set A)**: `reload` 신호를 받은 즉시 새로운 연결 수락을 중단합니다. 현재 처리 중인 요청(Set A 조합: 구FE + 구BE + 구AI)이 끝나는 대로 프로세스가 순차적으로 종료됩니다.
-- **New Workers (Set B)**: Master Process가 즉시 가동시킨 신규 워커들은 **Set B 조합(신규 FE + 기존 BE + 기존 AI)**으로 들어오는 트래픽을 처리하기 시작합니다.
+- **New Workers (Set B)**: Master Process가 즉시 가동시킨 신규 워커들은 Set B 조합(신규 FE + 기존 BE + 기존 AI)으로 들어오는 트래픽을 처리하기 시작합니다.
 
 ---
 
