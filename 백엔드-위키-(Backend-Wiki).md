@@ -143,7 +143,7 @@ chore: Checkstyle 및 EditorConfig 설정 적용 (#12)
 <br />
 
 ## API
-- [API 명세서](https://docs.google.com/spreadsheets/d/1K9F9JHP-YsvNeLtSzVbch0uNzzknQtoowgEjvZMibRw/edit?gid=1878554884#gid=1878554884)
+- [API 명세서](https://docs.google.com/spreadsheets/d/1cnS_QCVJoRe6UooJ0VIt2gO441mxl1cPYNdnPD8476c/edit?gid=1878554884#gid=1878554884)
 
 <br />
 
