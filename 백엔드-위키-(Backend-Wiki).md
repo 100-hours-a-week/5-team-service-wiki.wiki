@@ -143,9 +143,7 @@ chore: Checkstyle 및 EditorConfig 설정 적용 (#12)
 <br />
 
 ## API
-1. [API 인증 흐름](API 인증 흐름 링크)
-2. [API 응답 규격](응답 규격 링크)
-3. [에러 메세지 목록](에러 목록 링크)
+- [API 명세서](https://docs.google.com/spreadsheets/d/1K9F9JHP-YsvNeLtSzVbch0uNzzknQtoowgEjvZMibRw/edit?gid=1878554884#gid=1878554884)
 
 <br />
 
