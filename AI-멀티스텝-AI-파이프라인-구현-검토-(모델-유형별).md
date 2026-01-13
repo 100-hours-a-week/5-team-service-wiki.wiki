@@ -1,11 +1,12 @@
 ## 1. 설계한 멀티스텝 체인/파이프라인의 다이어그램
 ### 1-1. 실시간 AI 기능(토론 주제 추천, 채팅 요약, 독후감 검증, 퀴즈 생성)
-<img width="1266" height="756" alt="스크린샷 2026-01-13 오전 11 01 30" src="https://github.com/user-attachments/assets/60da36b9-1351-4804-b167-4acc492bcd88" />
+<img width="1369" height="748" alt="스크린샷 2026-01-13 오후 9 16 34" src="https://github.com/user-attachments/assets/f2a76669-d29c-4696-969b-08d09eb2508f" />
+
 
 ### 파이프라인 요약
-- **독후감 검증**: 규칙 검사 → KURE-v1/FAISS 검색 → Gemini/local llm 사실 검증 → 최종 승인
+- **독후감 검증**: 규칙 검사 → Gemini/local llm 사실 검증 → 최종 승인
 - **채팅 요약**: 메시지 풀링 → Gemini/local llm 누적 요약 → DB 업데이트
-- **퀴즈 생성**: 도서 정보 입력 → Gemini/local llm 퀴즈 생성 → 유저 반환
+- **퀴즈 생성**: 지식 인덱싱 → 도서 정보(제목/ID) 수신 → 지문(맥락) 추출 → 컨텍스트 증강 → Gemini/Local LLM 퀴즈 생성 → 유저 반환
 - **토론 추천**: 독후감 입력 → Gemini/local llm 맥락 분석 → 주제 생성 → 유저 반환
 ### 1-2. 추천 시스템
 <img width="363" height="714" alt="스크린샷 2026-01-13 오전 11 03 45" src="https://github.com/user-attachments/assets/3b63649f-2411-453d-aebd-7ab19c3dcff4" />
