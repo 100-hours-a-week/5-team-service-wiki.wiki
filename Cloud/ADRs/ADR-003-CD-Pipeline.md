@@ -907,93 +907,50 @@ GitHub Secrets에 저장하며, 배포 프로세스 실행 시에만 사용한�
 독립 빌드 → 통합 수집 → 순차 기동 → 원자적 전환 → 자원 회수의 5단계로 구성된다.
 
 ---
+### **[1단계] CI: 독립 빌드 및 중앙 저장소 전송**
 
-### [1단계] CI: 독립 빌드
+- **동작:** 수정된 레포지토리만 빌드 후 서버의 중앙 저장소(`~/app/artifacts`)로 아티팩트 전송.
+- **효과:** 4GB 서버가 감당하기 힘든 '동시 대량 전송' 및 '동시 빌드' 부하 차단.
 
-**동작**
-- 각 레포지토리(Frontend, Backend, AI)에서 코드 푸시 시 개별 CI 파이프라인 실행
-- 레포지토리 간 의존성 없이 독립적으로 빌드 수행
+### **[2단계] CD 시작: 배포 세트 구성 (Composition)**
 
-**결과**
-- 빌드된 실행 파일(Artifact)을 각 GitHub 저장소에 개별 보관
-- 서비스 단위별로 재사용 가능한 빌드 산출물 확보
+- **동작:** 서버 디스크 내에서 **[신규 아티팩트 1종 + 기존 아티팩트 2종]**을 조합하여 유휴 세트(Set B) 디렉토리 구성.
+- **효과:** 전체 서비스를 새로 내려받거나 압축 해제할 필요가 없어 디스크 I/O와 CPU 사용량 절감.
 
----
+### **[3단계] 배포: 순차 기동 (Resource Smoothing)**
 
-### [2단계] CD 시작: 통합 수집
+- **동작:** 4GB 환경에서 OOM을 방지하기 위해 매우 엄격한 순차 기동 수행.
+- **기동 설정 (4GB 맞춤):**
+    1. **Backend:** JVM Heap **768MB** 제한 (`Xmx768m`) / 30초 대기 (안정화 확인)
+    2. **AI Server:** **Single Worker** 가동 (메모리 점유 최소화) / 15초 대기
+    3. **Frontend:** Standalone 경량 모드 실행 / 10초 대기
 
-**동작**
-- Backend 레포지토리의 Master CD 파이프라인 실행
-- 각 레포지토리에서 **가장 최근 성공한 아티팩트**를 모두 수집
+### **[4단계] 전환: 원자적 스위칭 (Atomic Switch)**
 
-**결과**
-- 신규 또는 기존 최신 버전 서비스로 구성된  
-  **“완벽한 하나의 배포 세트(Frontend + Backend + AI)”** 준비
+- **동작:** 신규 세트 검증 완료 후 Nginx 설정을 일괄 변경하여 트래픽 전환.
 
----
+### **[5단계] 정리: 즉각적인 자원 회수 (Cleanup)**
 
-### [3단계] 배포: 순차 기동 (Resource Smoothing)
-
-**동작**
-- 유휴 세트(예: Set B)에 신규 서비스들을 순차적으로 기동
-- 동시에 여러 프로세스를 띄우지 않고 단계별로 실행
-
-**기동 순서**
-1. Backend (기동 후 30초 대기)
-2. AI Server (기동 후 15초 대기)
-3. Frontend (기동 후 10초 대기)
-
-**목적**
-- 4GB RAM 환경에서의 순간 메모리 스파이크 방지
-- OOM(Out Of Memory) 및 서버 다운 리스크 최소화
+- **동작:** **4GB 환경의 핵심 단계.** 트래픽 전환 성공 직후 구버전 프로세스를 지체 없이 종료.
+- **정책:**
+    1. 전환 확인 후 **최소 유예 시간(1분~3분)** 내에 구버전 일괄 종료.
+    2. 두 세트가 공존하는 시간을 최소화하여 서버 다운 리스크 방지.
+    3. 평시 메모리 사용량 **약 1.3GB~1.8GB** 유지.
 
 ---
 
-### [4단계] 전환: 원자적 스위칭 (Atomic Switch)
+# CI/CD 파이프라인 구성
 
-**동작**
-- 신규 세트의 정상 기동 및 헬스 체크 완료 후
-- Nginx 설정 파일의 포트 변수를 **한 번에 교체**하고 Reload 수행
-
-**결과**
-- 트래픽이 기존 세트(Set A)에서 신규 세트(Set B)로 즉시 전환
-- 사용자는 서비스 중단 없이 신규 버전 접속
-
----
-
-### [5단계] 정리: 자원 회수 (Cleanup)
-
-**동작**
-- 트래픽 전환 성공 직후
-- 기존 세트(Set A)의 모든 프로세스를 즉시 종료
-
-**결과**
-- 불필요한 프로세스 제거로 메모리 자원 즉각 반환
-- 평시 메모리 사용량 약 **1.3GB 수준** 유지
-
-
----
-
-## 1. Frontend Repository – CI (`ci-frontend.yml`)
-
-### 역할
-
-- Frontend 빌드 수행
-- 배포에 필요한 결과물 패키징
-- GitHub Artifact 업로드
-- (선택) 통합 CD 트리거의 기반 제공
-
-### Workflow
-
+## 1. Frontend Repository: ci/cd-frontend.yml
 ```yaml
-name: Frontend CI
+name: Frontend Independent CD
 
 on:
   push:
     branches: [main]
 
 jobs:
-  build-and-upload:
+  deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -1006,67 +963,37 @@ jobs:
       - name: Package for Deployment
         run: tar -czf frontend-build.tar.gz .next public package.json package-lock.json next.config.js
 
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4
+      - name: Transfer Artifact to Server
+        uses: appleboy/scp-action@v0.1.7
         with:
-          name: frontend-build
-          path: frontend-build.tar.gz
-          retention-days: 1
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: "frontend-build.tar.gz"
+          target: "/home/ubuntu/app/artifacts/fe"
+          overwrite: true
+
+      - name: Trigger Deployment
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: bash /home/ubuntu/app/deploy.sh fe
 ```
 
-## 2. AI Server Repository – CI (`ci-ai.yml`)
+---
 
-### 역할
-
-- AI 서버 소스 패키징
-- 배포 가능한 아티팩트 생성
-- GitHub Artifact 업로드
-
-### Workflow
-
+## 2. Backend Repository: ci/cd-backend.yml
 ```yaml
-name: AI Server CI
+name: Backend Independent CD
 
 on:
   push:
     branches: [main]
 
 jobs:
-  build-and-upload:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Package for Deployment
-        run: tar -czf ai-build.tar.gz app/ requirements.txt main.py
-
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ai-build
-          path: ai-build.tar.gz
-          retention-days: 1
-```
-
-## 3. Backend Repository – CI (`ci-backend.yml`)
-
-### 역할
-
-- Backend 애플리케이션 빌드
-- 실행 가능한 JAR 생성
-- 통합 CD 파이프라인의 기준 아티팩트 제공
-
-### Workflow
-
-```yaml
-name: Backend CI
-
-on:
-  push:
-    branches: [main]
-
-jobs:
-  build-and-upload:
+  deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -1080,142 +1007,143 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew build -x test
 
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-jar
-          path: build/libs/*.jar
-          retention-days: 1
-```
-## 4. Backend Repository – Full-stack CD (`cd-fullstack.yml`)
-
-### 역할
-
-- 모든 레포지토리의 최신 아티팩트 수집
-- EC2 단일 인스턴스에 통합 배포
-- **Blue / Green 기반 무중단 스위칭 수행**
-
----
-
-### Required Secrets
-
-| Name | Description |
-|------|-------------|
-| `EC2_HOST` | EC2 Public IP 또는 Domain |
-| `EC2_SSH_KEY` | EC2 접속용 SSH Private Key |
-| `ACTION_TOKEN` | 타 레포지토리 접근용 GitHub PAT |
-
----
-
-### Workflow
-
-```yaml
-name: Full-stack Master CD
-
-on:
-  workflow_dispatch: # 수동 실행
-  repository_dispatch: # 타 레포(FE, AI)에서 호출 가능
-    types: [fullstack_deploy]
-
-jobs:
-  integrate-and-deploy:
-    runs-on: ubuntu-latest
-    steps:
-      # 1. 모든 레포지토리에서 아티팩트 수집
-      - name: Download Backend Artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: backend-jar
-          path: ./artifacts/be
-
-      - name: Download Frontend Artifact
-        uses: dawidd6/action-download-artifact@v3
-        with:
-          github_token: ${{ secrets.ACTION_TOKEN }}
-          repo: 사용자/frontend-repo # 실제 경로로 수정
-          name: frontend-build
-          path: ./artifacts/fe
-
-      - name: Download AI Artifact
-        uses: dawidd6/action-download-artifact@v3
-        with:
-          github_token: ${{ secrets.ACTION_TOKEN }}
-          repo: 사용자/ai-repo # 실제 경로로 수정
-          name: ai-build
-          path: ./artifacts/ai
-
-      # 2. 서버 전송
-      - name: Transfer to EC2
+      - name: Transfer Artifact to Server
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.EC2_HOST }}
-          username: ubuntu
+          username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
-          source: "./artifacts/**"
-          target: "/tmp/deploy-package"
+          source: "build/libs/*.jar"
+          target: "/home/ubuntu/app/artifacts/be"
+          strip_components: 2 # build/libs 경로 제거하고 파일만 전송
+          overwrite: true
 
-      # 3. 무중단 세트 전환 실행
-      - name: Execute Blue / Green Deployment
+      - name: Trigger Deployment
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.EC2_HOST }}
-          username: ubuntu
+          username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
-          script: |
-            set -e
-            
-            # 현재 가동 중인 포트 확인 (Nginx 설정 참조)
-            CURR_BE_PORT=$(grep "be_port" /etc/nginx/conf.d/service-env.inc | awk '{print $3}' | tr -d ';')
-            
-            if [ "$CURR_BE_PORT" == "8080" ]; then
-              TARGET="B"; BE_P=8081; FE_P=3001; AI_P=5001
-              OLD_BE_P=8080; OLD_FE_P=3000; OLD_AI_P=5000
-            else
-              TARGET="A"; BE_P=8080; FE_P=3000; AI_P=5000
-              OLD_BE_P=8081; OLD_FE_P=3001; OLD_AI_P=5001
-            fi
-            
-            echo "🎯 Target Set: $TARGET (BE:$BE_P, FE:$FE_P, AI:$AI_P)"
-            ROOT="/home/ubuntu/app/set-${TARGET,,}"
-            mkdir -p $ROOT/be $ROOT/fe $ROOT/ai
-            
-            # 아티팩트 압축 해제 및 배치
-            cp /tmp/deploy-package/artifacts/be/*.jar $ROOT/be/app.jar
-            tar -xzf /tmp/deploy-package/artifacts/fe/frontend-build.tar.gz -C $ROOT/fe
-            tar -xzf /tmp/deploy-package/artifacts/ai/ai-build.tar.gz -C $ROOT/ai
-            
-            # 순차 기동 (4GB RAM 보호)
-            echo "1️⃣ Starting Backend..."
-            nohup java -Xmx768m -jar $ROOT/be/app.jar --server.port=$BE_P > $ROOT/be/be.log 2>&1 &
-            sleep 30
-            
-            echo "2️⃣ Starting AI Server..."
-            pm2 start $ROOT/ai/main.py --name "ai-$TARGET" -- --port $AI_P
-            sleep 15
-            
-            echo "3️⃣ Starting Frontend..."
-            cd $ROOT/fe && pm2 start npm --name "fe-$TARGET" -- start -- -p $FE_P
-            sleep 10
-            
-            # 헬스체크 및 트래픽 전환
-            if curl -f http://localhost:$BE_P/actuator/health; then
-              echo "✅ Set $TARGET is Healthy. Switching Nginx..."
-              printf "set \$be_port $BE_P;\nset \$fe_port $FE_P;\nset \$ai_port $AI_P;" | sudo tee /etc/nginx/conf.d/service-env.inc
-              sudo nginx -t && sudo systemctl reload nginx
-              
-              # 구버전 즉시 종료
-              echo "🧹 Cleaning up Old Set..."
-              pm2 delete "fe-$( [ "$TARGET" == "A" ] && echo "B" || echo "A" )" || true
-              pm2 delete "ai-$( [ "$TARGET" == "A" ] && echo "B" || echo "A" )" || true
-              pkill -f "java.*$OLD_BE_P" || true
-            else
-              echo "❌ Health check failed. Rolling back..."
-              pm2 delete "fe-$TARGET" "ai-$TARGET" || true
-              pkill -f "java.*$BE_P" || true
-              exit 1
-            fi
+          script: bash /home/ubuntu/app/deploy.sh be
 ```
 
+---
+
+## 3. AI Server Repository: ci/cd-ai.yml
+```yaml
+name: AI Server Independent CD
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package for Deployment
+        run: tar -czf ai-build.tar.gz app/ requirements.txt main.py
+
+      - name: Transfer Artifact to Server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: "ai-build.tar.gz"
+          target: "/home/ubuntu/app/artifacts/ai"
+          overwrite: true
+
+      - name: Trigger Deployment
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: bash /home/ubuntu/app/deploy.sh ai
+```
+
+---
+
+## 4. EC2 서버 측 통합 배포 스크립트: deploy.sh
+
+이 스크립트는 서버의 `/home/ubuntu/app/deploy.sh` 경로에 저장되어야 하며, `chmod +x deploy.sh`로 실행 권한을 주어야 합니다.
+```bash
+#!/bin/bash
+# /home/ubuntu/app/deploy.sh
+
+set -e
+SERVICE_TYPE=$1  # fe, be, ai 중 전달받은 값
+ARTIFACT_ROOT="/home/ubuntu/app/artifacts"
+APP_ROOT="/home/ubuntu/app"
+
+# 1. 현재 타겟 세트 결정 (Blue/Green)
+CURR_BE_PORT=$(grep "be_port" /etc/nginx/conf.d/service-env.inc | awk '{print $3}' | tr -d ';')
+
+if [ "$CURR_BE_PORT" == "8080" ]; then
+    TARGET_SET="green"; BE_P=8081; FE_P=3001; AI_P=5001
+    OLD_SET="blue"; OLD_BE_P=8080
+else
+    TARGET_SET="blue"; BE_P=8080; FE_P=3000; AI_P=5000
+    OLD_SET="green"; OLD_BE_P=8081
+fi
+
+TARGET_PATH="$APP_ROOT/set-$TARGET_SET"
+echo "배포 타겟: $TARGET_SET 세트 (업데이트 서비스: $SERVICE_TYPE)"
+
+# 2. 타겟 디렉토리 클리닝 및 아티팩트 결합 (로컬 재사용 핵심)
+mkdir -p $TARGET_PATH/fe $TARGET_PATH/be $TARGET_PATH/ai
+
+# FE: 새로 온 게 있으면 풀고, 없으면 중앙 저장소 기존 파일 사용
+if [ "$SERVICE_TYPE" == "fe" ]; then
+    tar -xzf $ARTIFACT_ROOT/fe/frontend-build.tar.gz -C $TARGET_PATH/fe
+else
+    cp -r $ARTIFACT_ROOT/fe/* $TARGET_PATH/fe/ 2>/dev/null || echo "FE 기존 파일 사용"
+fi
+
+# BE: JAR 복사
+cp $ARTIFACT_ROOT/be/*.jar $TARGET_PATH/be/app.jar
+
+# AI: 새로 온 게 있으면 풀고, 없으면 중앙 저장소 기존 파일 사용
+if [ "$SERVICE_TYPE" == "ai" ]; then
+    tar -xzf $ARTIFACT_ROOT/ai/ai-build.tar.gz -C $TARGET_PATH/ai
+else
+    cp -r $ARTIFACT_ROOT/ai/* $TARGET_PATH/ai/ 2>/dev/null || echo "AI 기존 파일 사용"
+fi
+
+# 3. 4GB RAM 최적화 순차 기동
+echo "서비스 기동 중..."
+# BE (768MB 제한)
+nohup java -Xmx768m -jar $TARGET_PATH/be/app.jar --server.port=$BE_P > $TARGET_PATH/be/be.log 2>&1 &
+sleep 30
+
+# AI (PM2 사용 권장)
+pm2 start $TARGET_PATH/ai/main.py --name "ai-$TARGET_SET" -- --port $AI_P
+sleep 15
+
+# FE (PM2 사용 권장)
+cd $TARGET_PATH/fe && pm2 start npm --name "fe-$TARGET_SET" -- start -- -p $FE_P
+sleep 10
+
+# 4. 검증 및 트래픽 전환 (Health Check)
+if curl -f http://localhost:$BE_P/actuator/health; then
+    echo "검증 성공. Nginx 스위칭 수행."
+    printf "set \$be_port $BE_P;\nset \$fe_port $FE_P;\nset \$ai_port $AI_P;" | sudo tee /etc/nginx/conf.d/service-env.inc
+    sudo nginx -t && sudo systemctl reload nginx
+
+    # 5. 구버전 자원 회수 (즉시 종료)
+    echo "구버전($OLD_SET) 프로세스 종료..."
+    pm2 delete "fe-$OLD_SET" "ai-$OLD_SET" || true
+    pkill -f "java.*$OLD_BE_P" || true
+else
+    echo "헬스체크 실패. 롤백합니다."
+    pm2 delete "fe-$TARGET_SET" "ai-$TARGET_SET" || true
+    pkill -f "java.*$BE_P" || true
+    exit 1
+fi
+```
 ---
 
 ## 7. 결론 및 향후 계획 
