@@ -282,7 +282,7 @@ Response Body Example (JSON)
 }
 ```
 
-## 5. 채팅방 대화 요약 API (FastAPI → Frontend)
+## 5. 채팅방 대화 요약 API (FastAPI → Spring)
 
 채팅방에서 진행된 토론 대화를 AI가 분석하여 아래 3가지를 생성해 반환합니다.
 
@@ -296,7 +296,7 @@ Response Body Example (JSON)
 
 | 항목 | 내용 |
 | --- | --- |
-| 호출 주체 | Frontend |
+| 호출 주체 | Spring |
 | 수신 주체 | FastAPI |
 | Endpoint | `POST /api/rooms/{room_id}/discussion-summary` |
 | 목적 | 채팅방(토론방)의 대화 로그를 기반으로 요약(찬/반 요약, 쟁점, 남은 질문) 생성 및 반환 |
