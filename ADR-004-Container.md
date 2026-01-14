@@ -137,6 +137,9 @@ V2 업데이트로 인해 시스템 리소스 사용 패턴이 다음과 같이 
 
 # 제안 아키텍처
 
+> 라이트세일은 서브넷 분리 못함 
+> 해당 내용 고려해서 고치기
+> 도커 네트워크랑 포트개폐로 어느정도 커버
 
 ## 물리적 서버 분리나 고비용 관리형 서비스(RDS, ALB) 도입 대신, **단일 인스턴스 내에서의 '논리적 격리(Logical Isolation)'**를 v2의 핵심 인프라 전략으로 채택한다.
 
@@ -149,14 +152,21 @@ V2 업데이트로 인해 시스템 리소스 사용 패턴이 다음과 같이 
 | Cache | Redis | Container | **[지연 최소화]** 단일 호스트 내 통신으로 지연 최소화. 단, Redis도 호스트 장애 시 함께 다운되므로 “캐시 특성”에 맞게 설계(재생성 가능/TTL 중심) |
 | Infra | Docker Compose | Single Instance | **[배포 범위 분리]** Stateful(DB/Redis)는 가능한 한 재기동 최소화. App만 교체하여 배포 리스크를 줄임 |
 
+물리적인 VPC 분리가 불가능한 단일 인스턴스 환경이므로, **Docker Network**를 활용해 가상의 'Private Subnet' 을 이용함
+
+| Network | Docker Network | 디비/서비스 컨테이너 분리 | 효과 (Impact) |
+| :--- | :--- | :--- | :--- |
+| **Single Public Subnet**<br>(Lightsail Default) | **User-defined Bridge**<br>(Internal) | **[Access Control]** DB와 Redis는 `expose`만 설정하고 호스트 포트 바인딩(`ports`)은 제외함.<br>외부 인터넷에서의 직접 접근을 불가능하게 만듦. | **보안 강화**<br>DB 포트 스캐닝 공격 방어.<br>**성능 최적화**<br>컨테이너 간 내부 DNS 통신. |
+
 > | **Vector Search** | Faiss (Lib) | In-Process |  |
 추가가 제안 되었음 이부분도 고려하여 재작성해야함
+> DB의 CPU 사용등을 제한 한다면 지연시간이 크게 늘어날 수 있음 이부분에 대해 다시 생각해보기
+> 수직확장이 특정 리소스에 집중되면서 의미없는 리소스들이 확장될 수 있음
 
 - **AS-IS (MVP):** Bare-metal 환경에서 프로세스들이 자원을 무제한 경쟁
 - **TO-BE (v2):** **Docker Container** 기반으로 전환하고, **Cgroups(Resource Quota)**를 통해 서비스별 자원 사용량을 강제 할당하여 상호 침범을 차단
 
 핵심은 “분리(Scale-out)”가 아니라 **“폭주(Overuse) 방지 + 배포 순간 피크 통제”**다.
-
 
 # 인프라 구성의 문제
 
@@ -199,12 +209,15 @@ V2 업데이트로 인해 시스템 리소스 사용 패턴이 다음과 같이 
 
 | 구분 | Option A: 단일 인스턴스 Scale-up + Docker | Option B: 분산(Scale-out) |
 | :--- | :--- | :--- |
-| 구성 | Lightsail 8GB 1대 + Docker Compose | EC2 다중 + (LB) + (DB/Cache 분리) |
+| 구성 | Lightsail 4vCPU 16GB 1대 + Docker Compose | EC2 다중 + (LB) + (DB/Cache 분리) |
 | 월 비용 | 상대적으로 낮고 예측 가능 | 고정비 상승 + 운영 복잡도 증가 |
 | 장점 | 관리 포인트 단일화, 배포 단순 | 개별 확장/가용성(HA) 유리 |
 | 단점 | SPOF, 수직 확장 한계 | 초기 과투자/운영 부담 증가 |
 | 결론 | v2 초기 단계 채택 | 트리거 도달 시 단계적으로 전환 |
 
+
+> 비용 비교 표 만들기
+> Lightsail 4vCPU 16GB : 80$/month
 ---
 
 ## 확장 시점과 트리거 
