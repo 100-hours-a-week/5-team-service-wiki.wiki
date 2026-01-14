@@ -49,8 +49,7 @@
 #### 1.1.2 현재 운영 방식 요약
 
 - 인프라 (Infrastructure): AWS Lightsail (4GB RAM, 2 vCPU) 기반의 Single Instance Monolithic Architecture.
-  - E(Next.js), BE(Spring Boot), AI(FastAPI), DB(MySQL), Cache(Redis)가 Bare-metal 방식으로 운영 중
-
+  - FE(Next.js), BE(Spring Boot), AI(FastAPI), DB(MySQL)
 - 배포 (Deployment): GitHub Actions를 통한 VM 기반 CI/CD 파이프라인 구축 중 (Source → Build → SCP/Deploy → Blue/Green). 컨테이너(Docker) 기반이 아닌, 호스트 머신에 직접 애플리케이션(JAR, Node Process)을 구동하는 방식.
 
 - 확장 전략 (Scaling): 현재는 트래픽 증가 시 인스턴스 사양을 높이는 수직 확장(Scale-up) 정책을 유지하고 있으며, Web Server(Nginx), WAS, DB가 단일 서버 자원(CPU, Memory)을 공유/경쟁하는 구조.
@@ -271,13 +270,15 @@
 
 ### 4.1.2 의존성 파편화 해결을 위한 실행 모델 비교
 
-
 비교 항목 | Option A (systemd) | Option B (컨테이너) | Option C (VM) | Option D (격리 직접 구현)
 -- | -- | -- | -- | --
-런타임 격리 | 없음 (환경 공유) | 높음 (이미지 단위 격리) | 최상 (OS 자체 분리) | 보통 (chroot/mount 분리)
+런타임 격리 | 없음 (환경 공유) | 높음 (이미지 단위) | 최상 (OS 자체 분리) | 보통 (chroot/mount 분리)
 버전 충돌 해결 | 불가 (전역 설치 의존) | 완벽 해결 | 완벽 해결 | 가능하나 구현 복잡
 환경 재현성 | 낮음 (서버 상태 의존) | 매우 높음 (이미지 박제) | 높음 (스냅샷 의존) | 낮음 (스크립트 의존)
 설정 복잡도 | 낮음 | 보통 | 높음 | 매우 높음
+
+
+<!-- notionvc: 35ad003d-0905-4058-8943-1518db9cef59 -->
 
 
 <!-- notionvc: 8adfd7ae-2748-4e29-9153-1ff83804c391 -->
@@ -297,7 +298,7 @@
 #### **Option C — 가상 머신 (VM)**
 
 - **해결 능력:** 격리 측면에서 가장 완벽함. 커널부터 OS 전체를 독립적으로 사용하므로 서비스 간 간섭이 0%에 수렴함.
-- **한계:** **4GB RAM 환경에서는 최악의 선택.** 각 서비스마다 OS를 띄우는 비용(Overhead)이 너무 커서 실제 앱을 돌릴 자원이 고갈됨.
+- **한계:** **단일 인스턴스 환경(8GB)에서는 부적합.** 각 서비스마다 게스트 OS를 띄우는 비용(Overhead)이 커서, Blue/Green 배포 시 두 세트(총 6개 이상의 OS)를 감당하기엔 자원 낭비가 심함.
 
 #### **Option D — 리눅스 격리 직접 구현 (chroot/namespace)**
 
@@ -347,24 +348,24 @@
 
 구분 | Option A (systemd) | Option B (컨테이너) | Option C (VM) | Option D (직접 구현)
 -- | -- | -- | -- | --
-의존성 격리 (3.2) | 없음 (환경 공유) | 매우 높음 (이미지화) | 매우 높음 (OS 분리) | 보통 (구현 의존)
+의존성 격리 (3.2) | 없음 (전역 공유) | 매우 높음 (이미지화) | 매우 높음 (OS 분리) | 보통 (구현 의존)
 배포/롤백 신뢰 (3.3) | 낮음 (환경 불일치) | 최상 (불변 이미지) | 높음 (스냅샷 기반) | 낮음 (수동 관리)
-4GB 자원 효율성 | 최상 (오버헤드 0) | 높음 (커널 공유) | 최하 (OS 오버헤드 비대) | 최상 (오버헤드 0)
+인프라 자원 효율성 | 최상 (오버헤드 0) | 높음 (커널 공유) | 최하 (OS 오버헤드 비대) | 최상 (오버헤드 0)
 운영 표준화 | 보통 | 매우 높음 | 보통 | 매우 낮음
 종합 평가 | 미흡 | 최적 (Recommended) | 부적합 | 실험용
 
 
-<!-- notionvc: c734af3d-8747-4dbd-84ea-d240381fd244 -->
+<!-- notionvc: c8d16cbf-3db4-4ee5-b319-44511cc5fcde -->
 
 ### **4.1.5 결론: 왜 우리에게 '컨테이너'가 정답인가?**
 
-본 분석을 통해 식별된 네 가지 대안 중, 우리 서비스의 특수성(제한된 자원 내 다중 기술 스택 혼재)을 고려할 때 Option B(컨테이너)가 가장 전략적인 선택임을 확신할 수 있다.
+본 분석을 통해 식별된 네 가지 대안 중, 우리 서비스의 특수성(**8GB RAM 자원 내 다중 기술 스택 혼재 및 Blue/Green 배포**)을 고려할 때 **Option B(컨테이너)**가 가장 전략적인 선택임을 확신할 수 있다.
 
 1. **기술 파편화 및 간섭의 근본적 해결:** FE, BE, AI가 각자 필요한 라이브러리와 런타임을 독립된 이미지 안에 가둠으로써, **"특정 서비스 업데이트가 전체 시스템의 실행 안정성을 해치는 리스크"를 원천 차단**한다.
-2. **배포 프로세스의 결정성(Determinism) 확보:** 3.3에서 지적한 '환경과 산출물의 분리' 문제를 이미지 기반 배포로 통합하여, "어떤 서버에서도, 어떤 시점에서도 동일한 실행 결과"를 보장하는 불변(Immutable) 운영 환경을 제공한다.
-3. **효율적인 인프라 운영:** VM처럼 무거운 자원 점유 없이도 프로세스 단위의 완벽한 격리를 제공하여, 4GB라는 제한된 환경에서 **운영 가시성과 안정성을 동시에 확보**할 수 있는 유일한 대안이다.
+2. **배포 프로세스의 결정성(Determinism) 확보:** 3.3에서 지적한 '환경과 산출물의 분리' 문제를 이미지 기반 배포로 통합하여, **"어떤 서버에서도, 어떤 시점에서도 동일한 실행 결과"**를 보장하는 불변(Immutable) 운영 환경을 제공한다.
+3. **효율적인 인프라 운영:** 8GB로 업그레이드된 환경에서도 VM(가상 머신)은 배포 시 자원 낭비가 극심하여 가용성을 저해한다. 반면 컨테이너는 프로세스 단위의 완벽한 격리를 제공하여, **무중단 배포 시 안정적인 자원 분배와 운영 표준화를 동시에 확보**할 수 있는 유일한 대안이다.
 
-**따라서, 환경 불일치로 인한 배포 불확실성을 제거하고 운영 표준화를 달성하기 위해 컨테이너 시스템을 도입한다.**
+**따라서, 환경 불일치로 인한 배포 불확실성을 제거하고 8GB 인스턴스 자원을 가장 효율적으로 활용하기 위해 컨테이너 시스템을 도입한다.**
 
 <!-- notionvc: 926a50ae-add0-44dc-95e9-cacfda628186 -->
 ---
@@ -517,123 +518,237 @@
 
 ---
 
-## 4.3 컨테이너 이미지 레지스트리 비교 
+# 4.3 컨테이너 이미지 레지스트리 비교
 
-  **비용 및 운영 부담 (최우선)**
+## 평가 기준
 
-  - **무료 범위 적합성:** 우리 프로젝트 규모(이미지 3종, AI 포함)에서 **무료 티어 내 운영**이 가능한가?
-  - **고정 비용 발생 여부:** 사용량과 상관없이 매달 지불해야 하는 **구독료나 서버 유지비**가 없는가?
+### 비용 및 운영 부담 (최우선)
 
-  **CI/CD 및 인프라 통합 용이성 (차선)**
+- **무료 범위 적합성:** 우리 프로젝트 규모(이미지 3종, AI 포함)에서 **무료 티어 내 운영**이 가능한가?
+- **고정 비용 발생 여부:** 사용량과 상관없이 매달 지불해야 하는 **구독료나 서버 유지비**가 없는가?
 
-  - **인증 및 보안:** 런타임(서버) 환경에서 별도의 고정 키(ID/PW) 저장 없이 **플랫폼 환경 기반의 자동 인증**을 지원하는가?
-  - **런타임 환경 인증:** 실행 서버에서 인증 정보를 수동 관리하지 않고 **환경 기반의 자동 인증**이 가능한가?
-  - **데이터 전송 효율성:** 레지스트리와 서버 간의 **네트워크 경로 최적화**를 통해 비용과 전송 속도를 보장하는가?
+### CI/CD 및 인프라 통합 용이성 (차선)
 
-  **보안 및 스캔**
+- **인증 및 보안:** 런타임(서버) 환경에서 별도의 고정 키(ID/PW) 저장 없이 **플랫폼 환경 기반의 자동 인증**을 지원하는가?
+- **런타임 환경 인증:** 실행 서버에서 인증 정보를 수동 관리하지 않고 **환경 기반의 자동 인증**이 가능한가?
+- **데이터 전송 효율성:** 레지스트리와 서버 간의 **네트워크 경로 최적화**를 통해 비용과 전송 속도를 보장하는가?
 
-  - **내장 스캔 기능:** 외부 툴(Trivy, Snyk 등) 연동 없이 **레지스트리 자체 스캔**을 지원하는가?
-  - **가시성:** 취약점 발견 시 위험도 등급과 조치 가이드를 즉시 제공하는가?
-  - **Private 기본 제공:** 코드 및 비밀번호 유출 방지를 위해 **프라이빗 저장소**를 기본으로 제공하는가?
+### 보안 및 스캔
 
-  ### 제외 대상 및 사유
+- **내장 스캔 기능:** 외부 툴(Trivy, Snyk 등) 연동 없이 **레지스트리 자체 스캔**을 지원하는가?
+- **가시성:** 취약점 발견 시 위험도 등급과 조치 가이드를 즉시 제공하는가?
+- **Private 기본 제공:** 코드 및 비밀번호 유출 방지를 위해 **프라이빗 저장소**를 기본으로 제공하는가?
 
-  - **Google Artifact Registry / Azure Container Registry:** 타 클라우드 서비스이므로 AWS로 이미지를 가져올 때 **데이터 전송 비용(Egress)**이 발생하고 관리 포인트만 늘어납니다.
-  - **GitLab Container Registry:** 소스코드가 GitHub에 있으므로 연동 실익이 없습니다.
-
-  ### 용량 예측
-
-  | 파트 | 기술 스택 (예시) | 일반적인 크기 (비최적화) | 최적화 시 크기 | 비고 |
-  | --- | --- | --- | --- | --- |
-  | FE | React, Next.js | 1GB ~ 2GB | 80MB ~ 300MB | 빌드 결과물(Static)만 남기면 매우 작아짐 |
-  | BE | Node.js, Spring, FastAPI | 600MB ~ 1.2GB | 150MB ~ 400MB | 런타임 환경(JRE, Slim node)에 따라 결정됨 |
-  | AI | PyTorch, TensorFlow | 3GB ~ 8GB | 1GB ~ 3GB | 라이브러리와 가중치 모델(Model)이 주범 |
-
-  | 평가 기준 | Amazon ECR (Private) | ghcr.io (GitHub) | Docker Hub | Harbor (Self-hosted) |
-  | --- | --- | --- | --- | --- |
-  | 비용 및 운영 부담 | 5GB 무료. AWS 내부 배포 시 트래픽 비용 면제 | 500MB 무료. 이후 용량당 과금 | 프라이빗 1개 무료. 이후 월 구독료 발생 | 서버 설치/운영 비용 발생 |
-  | CI/CD 및 인프라 통합 | OIDC/IAM Role 기반 자동 인증 | GitHub Actions 네이티브 연동 | 수동 토큰 관리 필요 | 복잡한 인증/네트워크 설정 |
-  | 보안 및 스캔 | Private 기본 제공, 내장 스캔 | Dependabot 기반 부분 스캔 | Docker Scout(유료 위주) | Trivy 기본 내장 |
-
-  ### 1. Amazon ECR (Elastic Container Registry)
-
-  **공식 문서:**  
-  https://docs.aws.amazon.com/ko_kr/AmazonECR/latest/userguide/what-is-ecr.html  
-  https://aws.amazon.com/ko/ecr/pricing/
-
-  | 구분 | 혜택 내용 | 비고 |
-  | --- | --- | --- |
-  | 저장 용량 | 매월 5GB 무료 | 가입 후 12개월 |
-  | Push | 무제한 무료 | 항상 무료 |
-  | Pull | 동일 리전 내 $0 | AWS 통합 한도 적용 |
-
-  - AWS 완전 관리형 Docker 레지스트리
-  - IAM Role 기반 인증으로 보안성 우수
-  - 동일 리전 배포 시 Egress 비용 없음
-  - Scan on push 기반 자동 보안 스캔
-  - AWS 콘솔 통합 가시성 제공
-
-  ### 2. ghcr.io (GitHub Container Registry)
-
-  **공식 문서:**  
-  https://docs.github.com/ko/packages/working-with-a-github-packages-registry/working-with-the-container-registry
-
-  | 플랜 | Storage | Push | Pull(외부) |
-  | --- | --- | --- | --- |
-  | Free | 500MB | 무료 | 월 1GB |
-  | Pro/Team | 2GB | 무료 | 월 10GB |
-  | 초과 | $0.25/GB | - | $0.50/GB |
-
-  - GitHub Actions와 연동 편리
-  - Dependabot 기반 보안 스캔
-  - AWS 외부 Pull 시 비용 및 속도 불리
-
-  ### 3. Docker Hub
-
-  **공식 문서:**  
-  https://docs.docker.com/docker-hub/
-
-  | 플랜 | 비용 | Private Repo |
-  | --- | --- | --- |
-  | Free | $0 | 1개 |
-  | Pro | $5/월 | 무제한 |
-  | Team | $9/월 | 무제한 |
-
-  - 범용성은 높으나 무료 제약 큼
-  - Rate Limit 및 유료 전환 사실상 필수
-
-  ### 4. Harbor
-
-  **공식 문서:**  
-  https://goharbor.io/docs/
-
-  - 오픈소스 프라이빗 레지스트리
-  - Trivy 내장, 강력한 정책 제어
-  - 별도 서버 운영 필요 → 비용/운영 부담 큼
-
-  ## 최종 이미지 레포지토리 선정: Amazon ECR
-
-  Amazon ECR은 FE·BE·AI 이미지 구성을 무료 티어 내에서 운영 가능하며,
-  동일 리전 배포 시 이미지 Pull 비용이 발생하지 않는다.
-  OIDC 기반 인증으로 고정 자격 증명 없이 CI/CD 및 런타임 인증이 가능해
-  보안성과 운영 효율성을 동시에 만족한다.
-
-  ghcr.io는 무료 한도가 제한적이고 외부 Pull 비용이 발생하며,
-  Docker Hub는 무료 플랜 제약으로 유료 전환이 사실상 필요하다.
-  Harbor는 별도 인프라 운영 부담으로 본 프로젝트 단계에 부적합하다.
-
-  따라서 Amazon ECR을 최종 컨테이너 이미지 레지스트리로 선정한다.
 ---
+
+## 제외 대상 및 사유
+
+- **Google Artifact Registry / Azure Container Registry:** 타 클라우드 서비스이므로 AWS로 이미지를 가져올 때 **데이터 전송 비용(Egress)**이 발생하고 관리 포인트만 늘어납니다.
+- **GitLab Container Registry:** 소스코드가 GitHub에 있으므로 연동 실익이 없습니다.
+
+---
+
+## 용량 예측
+
+| 파트 | 기술 스택 (예시) | 일반적인 크기 (비최적화) | 최적화 시 크기 | 비고 |
+|------|-----------------|----------------------|--------------|------|
+| FE | React, Next.js | 1GB ~ 2GB | 80MB ~ 300MB | 빌드 결과물(Static)만 남기면 매우 작아짐 |
+| BE | Node.js, Spring, FastAPI | 600MB ~ 1.2GB | 150MB ~ 400MB | 런타임 환경(JRE, Slim node)에 따라 결정됨 |
+| AI | PyTorch, TensorFlow | 3GB ~ 8GB | 1GB ~ 3GB | 라이브러리와 가중치 모델(Model)이 주범 |
+
+---
+
+## 레지스트리 비교
+
+| 평가 기준 | Amazon ECR (Private) | ghcr.io (GitHub) | Docker Hub | Harbor (Self-hosted) |
+|----------|---------------------|------------------|------------|---------------------|
+| 비용 및 운영 부담 | 5GB 무료. AWS 내부 배포 시 트래픽 비용 면제 | 500MB 무료. 이후 용량당 과금 | 프라이빗 1개 무료. 이후 월 구독료 발생 | 서버 설치/운영 비용 발생 |
+| CI/CD 및 인프라 통합 | OIDC/IAM Role 기반 자동 인증 | GitHub Actions 네이티브 연동 | 수동 토큰 관리 필요 | 복잡한 인증/네트워크 설정 |
+| 보안 및 스캔 | Private 기본 제공, 내장 스캔 | Dependabot 기반 부분 스캔 | Docker Scout(유료 위주) | Trivy 기본 내장 |
+
+---
+
+## 상세 비교
+
+### 1. Amazon ECR (Elastic Container Registry)
+
+**공식 문서:**
+- https://docs.aws.amazon.com/ko_kr/AmazonECR/latest/userguide/what-is-ecr.html
+- https://aws.amazon.com/ko/ecr/pricing/
+
+| 구분 | 혜택 내용 | 비고 |
+|------|----------|------|
+| 저장 용량 | 매월 5GB 무료 | 가입 후 12개월 |
+| Push | 무제한 무료 | 항상 무료 |
+| Pull | 동일 리전 내 $0 | AWS 통합 한도 적용 |
+
+**특징:**
+- AWS 완전 관리형 Docker 레지스트리
+- IAM Role 기반 인증으로 보안성 우수
+- 동일 리전 배포 시 Egress 비용 없음
+- Scan on push 기반 자동 보안 스캔
+- AWS 콘솔 통합 가시성 제공
+
+---
+
+### 2. ghcr.io (GitHub Container Registry)
+
+**공식 문서:**
+- https://docs.github.com/ko/packages/working-with-a-github-packages-registry/working-with-the-container-registry
+
+| 플랜 | Storage | Push | Pull(외부) |
+|------|---------|------|-----------|
+| Free | 500MB | 무료 | 월 1GB |
+| Pro/Team | 2GB | 무료 | 월 10GB |
+| 초과 | $0.25/GB | - | $0.50/GB |
+
+**특징:**
+- GitHub Actions와 연동 편리
+- Dependabot 기반 보안 스캔
+- AWS 외부 Pull 시 비용 및 속도 불리
+
+---
+
+### 3. Docker Hub
+
+**공식 문서:**
+- https://docs.docker.com/docker-hub/
+
+| 플랜 | 비용 | Private Repo |
+|------|------|-------------|
+| Free | $0 | 1개 |
+| Pro | $5/월 | 무제한 |
+| Team | $9/월 | 무제한 |
+
+**특징:**
+- 범용성은 높으나 무료 제약 큼
+- Rate Limit 및 유료 전환 사실상 필수
+
+---
+
+### 4. Harbor
+
+**공식 문서:**
+- https://goharbor.io/docs/
+
+**특징:**
+- 오픈소스 프라이빗 레지스트리
+- Trivy 내장, 강력한 정책 제어
+- 별도 서버 운영 필요 → 비용/운영 부담 큼
+
+---
+
+## 최종 이미지 레포지토리 선정: Amazon ECR
+
+Amazon ECR은 FE·BE·AI 이미지 구성을 무료 티어 내에서 운영 가능하며, 동일 리전 배포 시 이미지 Pull 비용이 발생하지 않는다. OIDC 기반 인증으로 고정 자격 증명 없이 CI/CD 및 런타임 인증이 가능해 보안성과 운영 효율성을 동시에 만족한다.
+
+ghcr.io는 무료 한도가 제한적이고 외부 Pull 비용이 발생하며, Docker Hub는 무료 플랜 제약으로 유료 전환이 사실상 필요하다. Harbor는 별도 인프라 운영 부담으로 본 프로젝트 단계에 부적합하다.
+
+### 따라서 Amazon ECR을 최종 컨테이너 이미지 레지스트리로 선정한다.
+
+---
+
+# 5. 서비스 오케스트레이션 및 네트워크 설계 (Run)
+
+이미지를 실제 서버 환경에서 유기적으로 연결하기 위한 설계도입니다.
+---
+
 ## **5. 서비스 오케스트레이션 및 네트워크 설계 (Run)**
 
 이미지를 실제 서버 환경에서 유기적으로 연결하기 위한 설계도입니다.
 
-### **5.1 Dockerfile:**
 
-### **5.2 Docker Compose 아키텍처 정의:** FE, BE, AI 컨테이너를 하나의 가상 네트워크(`internal-net`)로 묶어 통신하는 구조 설계.
-### **5.3 서비스별 리소스 할당(Quota) 최적화:** 3.1의 리소스 경합 해결을 위해 `docker-compose.yml`에 적용할 서비스별 메모리/CPU Hard Limit 수치 정의.
-### **5.4 Nginx 역방향 프록시(Reverse Proxy) 구성:** 외부 트래픽을 도메인/경로에 따라 각 컨테이너로 분기하고, SSL(HTTPS)을 종단하는 게이트웨이 전략.
-### **5.5 영속성 데이터 관리(Volume Strategy):** AI 모델 가중치 파일 및 애플리케이션 로그를 컨테이너 외부(Host)에 보관하기 위한 볼륨 마운트 계획.
+
+## 1. Frontend (Next.js) — 빌드 속도 및 처리량 최적화
+
+4 vCPU를 활용하여 빌드 속도를 높이고, 메모리 여유를 통해 안정적인 SSR(Server Side Rendering)을 보장합니다.
+
+### Dockerfile
+```dockerfile
+# 스테이지 1: 빌드 (4 vCPU 활용으로 빌드 속도 향상)
+FROM node:18-alpine AS builder
+WORKDIR /app
+
+# 캐시 효율을 위해 의존성 파일 먼저 복사
+COPY package*.json ./
+RUN npm ci --prefer-offline --no-audit
+
+COPY . .
+# Next.js standalone 빌드
+RUN npm run build
+
+# 스테이지 2: 실행
+FROM node:18-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+
+# standalone 모드 결과물만 복사
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public
+
+EXPOSE 3000
+# 8GB 환경이므로 Node의 메모리 제한을 필요시 상향 조절 가능 (기본값도 충분)
+CMD ["node", "server.js"]
+```
+
+---
+
+## 2. Backend (Spring Boot) — 넉넉한 힙(Heap) 메모리 할당
+
+8GB RAM 환경이므로 JVM이 더 많은 객체를 캐싱하고 GC 부하를 줄일 수 있도록 메모리 설정을 대폭 상향했습니다.
+
+### Dockerfile
+```dockerfile
+# 스테이지 1: 빌드
+FROM gradle:8-jdk21-alpine AS builder
+WORKDIR /app
+COPY . .
+# 4 vCPU를 활용한 병렬 빌드 수행
+RUN ./gradlew build -x test --parallel
+
+# 스테이지 2: 실행
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+COPY --from=builder /app/build/libs/*.jar app.jar
+
+# [8GB 환경 최적화] 
+# -Xmx2g: 최대 힙 메모리를 2GB로 할당 (기존 768m에서 대폭 상향)
+# -XX:+UseG1GC: 대용량 메모리에 효율적인 G1 Garbage Collector 사용
+ENTRYPOINT ["java", "-Xmx2g", "-Xms1g", "-XX:+UseG1GC", "-jar", "app.jar"]
+```
+
+---
+
+## 3. AI Server (FastAPI) — 멀티 프로세스 가용성 확보
+
+4 vCPU를 활용하여 동시 요청 처리 성능을 높이고, 무거운 AI 모델 로딩 시에도 시스템 전체가 버벅이지 않도록 구성했습니다.
+
+### Dockerfile
+```dockerfile
+# 스테이지 1: 빌드
+FROM python:3.11-slim AS builder
+WORKDIR /app
+COPY requirements.txt .
+# --no-cache-dir로 이미지 슬림화 유지
+RUN pip install --user --no-cache-dir -r requirements.txt
+
+# 스테이지 2: 실행
+FROM python:3.11-slim
+WORKDIR /app
+COPY --from=builder /root/.local /root/.local
+COPY . .
+
+ENV PATH=/root/.local/bin:$PATH
+ENV PYTHONUNBUFFERED=1
+
+EXPOSE 5000
+
+# [8GB/4 vCPU 최적화]
+# --workers 4: 4 vCPU를 활용하여 4개의 작업 프로세스를 띄움 (동시 처리량 향상)
+# --timeout 120: AI 추론 시간이 길어질 경우를 대비한 타임아웃 연장
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "5000", "--workers", "4", "--timeout-keep-alive", "120"]
+```
 ---
 
 ## **8. Review Trigger (재검토 조건)**
