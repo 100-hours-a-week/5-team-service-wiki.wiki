@@ -139,8 +139,7 @@ V2 업데이트로 인해 시스템 리소스 사용 패턴이 다음과 같이 
 
 
 ### 3.5 자원 약탈 (Resource Starvation)
-- **관측된 문제:** AI가 CPU를 과점유하면
-  - MySQL 쿼리 처리, Spring의 WebSocket 핑/이벤트 처리 지연 발생
+- **관측된 문제:** AI가 CPU를 과점유하면 MySQL 쿼리 처리, Spring의 WebSocket 핑/이벤트 처리 지연 발생
 - **결과:** 채팅 지연/타이머 갱신 실패 등 UX 저하 및 “실시간성” 신뢰도 붕괴
 
 ---
