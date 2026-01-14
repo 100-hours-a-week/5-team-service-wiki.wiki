@@ -146,7 +146,7 @@ V2 업데이트로 인해 시스템 리소스 사용 패턴이 다음과 같이 
 | AI | FastAPI | Container | **[CPU/메모리 제한]** AI 폭주가 BE/DB를 굶기지 않도록 CPU quota/메모리 상한 강제 |
 | Frontend | Next.js | Container | **[환경 정합성]** Node 버전/빌드 체인을 이미지로 고정해 drift 제거 |
 | Database | MySQL 8.0 | Container + Volume | **[고정비 최소화]** 관리형 비용을 피하되, 데이터는 Volume에 영구 저장. 다만 “동반 장애(호스트 장애)” 위험은 남으므로 **백업/복구 체계가 필수** |
-| Cache | Redis | Local Container | **[지연 최소화]** 단일 호스트 내 통신으로 지연 최소화. 단, Redis도 호스트 장애 시 함께 다운되므로 “캐시 특성”에 맞게 설계(재생성 가능/TTL 중심) |
+| Cache | Redis | Container | **[지연 최소화]** 단일 호스트 내 통신으로 지연 최소화. 단, Redis도 호스트 장애 시 함께 다운되므로 “캐시 특성”에 맞게 설계(재생성 가능/TTL 중심) |
 | Infra | Docker Compose | Single Instance | **[배포 범위 분리]** Stateful(DB/Redis)는 가능한 한 재기동 최소화. App만 교체하여 배포 리스크를 줄임 |
 
 > | **Vector Search** | Faiss (Lib) | In-Process |  |
