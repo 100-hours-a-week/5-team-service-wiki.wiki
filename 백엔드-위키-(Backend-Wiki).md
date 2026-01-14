@@ -11,6 +11,7 @@
 > - [트러블 슈팅](#트러블-슈팅)
 > - [ERD](#ERD)
 > - [API](#API)
+> - [기술 검토 및 선정](#기술 검토 및 선정)
 > - [배포 환경 및 CI/CD 파이프라인](#배포-환경-및-CI/CD-파이프라인)
 > - [코드 품질 관리 도구](#코드-품질-관리-도구)
 
@@ -140,12 +141,19 @@ chore: Checkstyle 및 EditorConfig 설정 적용 (#12)
 ## ERD
 - [ERD 다이어그램](https://www.erdcloud.com/d/r4Z6Ryjou2Qb2GPH2)
 - [테이블 정의서](https://boatneck-parent-637.notion.site/2df65db607aa8022ae73d734a8b48f4d?source=copy_link)
+
 <br />
 
 ## API
 - [API 명세서](https://docs.google.com/spreadsheets/d/1cnS_QCVJoRe6UooJ0VIt2gO441mxl1cPYNdnPD8476c/edit?gid=1878554884#gid=1878554884)
 
 <br />
+
+## 기술 검토 및 선정
+- [기술 검토 및 선정](https://www.notion.so/2d165db607aa80799314c36ca4794ea7?source=copy_link#2e865db607aa80ff9f63cac1a5a15258)
+
+<br />
+
 
 ## 배포 환경 및 CI/CD 파이프라인
 > 관련 구성 및 파이프라인 설명 작성
