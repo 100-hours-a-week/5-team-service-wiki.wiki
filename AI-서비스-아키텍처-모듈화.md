@@ -2,7 +2,7 @@
 
 ## 1. 서비스 아키텍처 다이어그램
 
-<img width="1474" height="401" alt="image" src="https://github.com/user-attachments/assets/f8b02496-7bee-4ef8-a827-4ab9284a0548" />
+<img width="1344" height="254" alt="스크린샷 2026-01-15 오후 7 23 02" src="https://github.com/user-attachments/assets/d601398d-ef20-45da-986c-9c36c4df7be5" />
 
 ## 2. 각 모듈의 Domain과 분리 이유
 
