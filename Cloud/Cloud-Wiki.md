@@ -7,6 +7,9 @@
 단순한 기술 설명이 아닌,
 서비스 성장 단계별로 왜 이런 선택을 했는지를 중심으로 축적된다.
 
+# 01.15 목 추가 PL미팅 * 👉 문서: [컨테이너 마이그레이션 검토/설계 (ADR-004)](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR-004-Container)
+
+
 ---
 
 ## 1. Overview
