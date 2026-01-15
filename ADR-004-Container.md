@@ -45,33 +45,155 @@
   - **MAU:** 200,000
   - **DAU:** 30,000 (Stickiness 15%)
   - **Peak Concurrent Users:** 1,200 ~ 1,500
-    - 근거 1 (행동 패턴): 직장인/학생 주 사용층 특성상 19 ~ 23시에 트래픽의 40 ~ 50%가 집중 예상
-    - 근거 2 (시스템 특성): 30분 고정 세션으로 인해, 유입된 사용자가 빠져나가지 않고 누적(Stacking)되어 동시 접속 유지율이 높음
+    - *근거:* 토론이 **30분 고정 세션**이라 연결이 길게 유지됨 (Long-lived Connection)
 
 - **벤치마크 참고(출처)**
-  - Fable: 2023년 기준 약 40만 사용자(J커브 직전의 MAU)
+  - Fable: 2023년 기준 약 40만 사용자, 1.4만 북클럽 규모 언급
     - [[Source: Publishers Weekly](https://www.publishersweekly.com/pw/by-topic/digital/Apps/article/93818-as-fable-grows-the-mobile-book-club-platform-adds-personalization-features.html)]
+
+<details>
+<summary>👉 <strong>[Click] 핵심 기능별 부하 시나리오 (Core Feature Scenarios)</strong></summary>
+
+<br>
+
+> **원칙**: 단순 조회(Read)가 아니라 시스템에 문제가 될 수 있는 것들 기준으로 분리
+> (Compute / Connection / Write / Burst-Write)
+
+#### Scenario A — 독후감 제출 & AI 자동 검증 (Compute + Queue Intensive)
+
+**기능 설명**: 독후감(300~1000자) 제출 시 AI 검증 후 통과/반려 알림 전송
+
+**부하 특징**:
+- AI 처리(모델 연산 or 외부 LLM API 호출)
+- 단건 처리시간이 길면(예: 2~5s) **동기 처리 시 워커/스레드 점유**
+- 마감/알림 직후 제출이 몰리면 **Queue 적체 → 응답 지연/타임아웃**
+
+**피크 산정(예시 가정)**:
+- DAU의 20% 제출: 6,000건/일
+- 19~21시(2h)에 50% 집중: 3,000건/2h
+- **피크 처리량**: `3,000 / 7,200s = 0.42 TPS` ≈ **1,500 req/hour**
+
+**리스크**:
+- TPS 자체는 낮아 보여도, 처리시간이 길면 **대기열과 지연이 치명적**
+
+**인스턴스 영향**: AI Server (FastAPI), Redis (큐 관리)
 
 ---
 
-### 1.2 워크로드의 질적 변화 (Critical Change)
+#### Scenario B — 30분 제한 실시간 라운드 토론 (Connection + Broadcast Heavy)
+
+**기능 설명**: 모임원이 토론방 입장 후 30분간 라운드(주장/반박/질문) 기반 실시간 채팅
+
+**부하 특징**:
+- **WebSocket 연결이 30분 동안 유지**되어야 함 (Connection Heavy)
+- 라운드 변경/남은 시간(Timer)이 1초 단위로 **동시에 전파(Broadcast)**
+
+**리스크 축**:
+- 동시 연결 수 증가 → 메모리/FD/이벤트루프 부담
+- 브로드캐스트 증가 → Outbound 네트워크/CPU 부담
+- 채팅 메시지 저장 → DB Write TPS 증가
+
+**인스턴스 영향**: Backend-CHAT (다중 인스턴스), Redis (PubSub 중계)
+
+---
+
+#### Scenario C — 독서 진도율 실시간 업데이트 (Write Intensive)
+
+**기능 설명**: '나의 모임 상세'에서 진도 게이지를 드래그해 업데이트, 모임원 진도 현황 확인
+
+**부하 특징**:
+- 드래그/업데이트가 잦으면 **DB Update가 빈번**하게 발생
+- 랭킹/비교 시각화로 Read도 자주 발생 → DB I/O 가중
+
+**리스크**:
+- "실시간"을 폴링으로 구현하면 RPS가 급증할 수 있음
+- 쓰기 집중 시 락 경합/커넥션 풀 고갈 위험
+
+**인스턴스 영향**: Backend-API, MySQL (RDS)
+
+---
+
+#### Scenario D — 인플루언서 마케팅 유입 "모임 신청 폭주" (Burst Write / Hotspot)
+
+**기능 설명**: 인플루언서가 특정 모임 링크 공유 → 단시간에 신청(Join/Apply)이 폭발
+
+**부하 특징**:
+- 조회(Read)가 아니라 **신청(Write)이 특정 모임에 집중**
+- 중복 체크 + 정원 체크 + 카운트 갱신 등이 한 트랜잭션에 묶이면 **락 경합 급증**
+
+**산정 포맷(문서용)**:
+- `ApplyRPS = (노출 × CTR × 신청전환율) / BurstWindowSec`
+- `DB_Write_TPS ≈ ApplyRPS × (신청당 write ops)`
+
+**리스크**:
+- 짧은 구간(예: 1~5분) 동안 DB 커넥션 풀 고갈, 락 대기 증가, 실패율 상승
+- "스펙 증설"보다 **트랜잭션/데이터 모델/큐잉/레이트리밋** 같은 설계가 중요
+
+**인스턴스 영향**: Backend-API, MySQL (RDS), Redis (레이트리밋)
+
+</details>
+
+---
+
+### 1.2 요구량 요약 (Capacity Estimation)
+
+**평균/피크/이벤트 피크로 분리한 용량 추정**
+
+| Category | 평균(일상) | 피크(19~23시) | 이벤트 피크(인플루언서) | 위험 포인트 |
+|:---|---:|---:|---:|:---|
+| **Max Concurrent WebSockets** | 500~800 | **1,500 ~ 2,000** | (변동) | 메모리/FD/네트워크 |
+| **AI Processing Throughput** | 200~300 req/hour | **1,500 req/hour** | (변동) | 큐 적체/타임아웃 |
+| **DB Write Throughput** | 20~50 TPS | **100+ TPS** | **ApplyRPS 기반 급등** | 락/커넥션 풀 |
+| **Outbound Network Traffic** | Medium | High (Broadcast) | Medium~High | 브로드캐스트 비용 |
+
+<details>
+<summary>👉 <strong>[Click] 상세 산정 로직 (Calculation Logic)</strong></summary>
+
+<br>
+
+#### AI 검증 부하 (Scenario A)
+- 제출: `DAU × 제출율`
+- 피크 집중: `피크 제출량 / 피크 시간(초)`
+- 처리시간이 길면 워커 점유: `ConcurrentWorkers ≈ TPS × AvgLatencySec`
+
+#### 실시간 토론 동시성 (Scenario B)
+- 토론 참여자: `동시 방 수 × 방당 평균 인원`
+- 대기실 포함 동시: `토론 참여자 + 대기 인원`
+- 브로드캐스트(타이머/라운드): `OutboundMsgsPerSec ≈ rooms × participants × ticksPerSec`
+
+#### DB 쓰기 부하 (Scenario C)
+- 채팅 TPS: `TPS_chat = (동시 참여자 × 인당 메시지 수) / 토론시간(초)`
+- 진도율 TPS: `TPS_progress = (동시 사용자 × 업데이트 빈도(회/초) × 참여비율)`
+
+#### 이벤트 신청 폭주 (Scenario D)
+- `ApplyRPS = (노출 × CTR × 신청전환율) / BurstWindowSec`
+- `DB_Write_TPS ≈ ApplyRPS × writeOpsPerApply`
+
+</details>
+
+---
+
+### 1.3 운영 관측 지표 (Scale 신호)
+
+시스템 확장 필요 여부를 판단하기 위한 모니터링 지표:
+
+- **WebSocket**: 동시 연결 수, 연결당 메모리, FD 사용량, 이벤트루프 지연
+- **DB**: 커넥션 풀 사용률/대기시간, lock wait, deadlock, p95/p99 latency(신청/진도율)
+- **AI**: 큐 길이, 처리 시간 분포(p95), 실패율, 타임아웃율
+- **이벤트**: ApplyRPS, 성공률(정원/중복/타임아웃), 재시도율
+
+---
+
+### 1.4 워크로드 특성 요약 (Critical Change Summary)
 
 V2 업데이트로 인해 시스템 리소스 사용 패턴이 다음과 같이 변화하여, 기존의 '단순 웹 호스팅' 방식으로는 안정성을 보장하기 어려워진다.
 
-1. **Long-lived Connection (메모리 점유):**
-   - 기존의 짧은 HTTP 요청과 달리, **30분간 지속되는 WebSocket 세션**이 주력 워크로드가 된다.
-   - 동시 접속자 증가 시 JVM Heap 및 OS 네트워크 버퍼의 지속적인 점유가 발생한다.
-
-2. **Resource Contention (CPU/IO 경합):**
-   - **AI 추천, 요약과 퀴즈 생성:** CPU 연산 집약적(Compute Intensive) 작업.
-   - **실시간 타이머 동기화:** 1초 단위의 지연 민감(Latency Sensitive) 작업.
-   - 이 두 작업이 단일 서버 내에서 제어 장치 없이 실행될 경우, **리소스 약탈(Starvation)** 현상 발생 위험이 존재한다.
-
-3. **Complex Data Processing:**
-   - '나의 모임'의 진도율 시각화, 무한 스크롤 등 빈번한 DB I/O가 발생한다.
+1. **Long-lived Connection (메모리 점유)**: 30분간 지속되는 WebSocket 세션이 주력 워크로드
+2. **Resource Contention (CPU/IO 경합)**: AI 연산과 실시간 타이머 동기화가 동시 실행
+3. **Complex Data Processing**: 진도율 시각화, 무한 스크롤 등 빈번한 DB I/O 발생
+4. **Burst Traffic Pattern**: 피크 시간대(19~23시) 및 이벤트성 트래픽 집중
 
 ---
-
 ## 2. Current Operating Model (현재 운영 모델)
 
 ### 2.1 실행 및 배포 구조 개요
