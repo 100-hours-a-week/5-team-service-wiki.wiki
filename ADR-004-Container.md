@@ -433,15 +433,15 @@ V2 업데이트로 인해 시스템 리소스 사용 패턴이 다음과 같이 
 
 ### 5.3 인프라 구성 요약
 
-| 서비스 | 기술 스택 | 구성 방식 | 선택 및 유지 근거 | 비용 |
+| 서비스 | 기술 스택 | 구성 방식 | 선택 및 유지 근거 |
 | :--- | :--- | :--- | :--- | :--- |
-| Backend | Spring Boot | Container | 안정성을 위한 OS 및 런타임 정밀 제어 | |
-| AI | FastAPI | Container | 복잡한 전처리 파이프라인 자유도 확보 | |
-| Frontend | Next.js | Container | Standalone 모드 최적화로 이미지 크기 80% 감축 | |
-| Database | MySQL 8.0 | RDS | 자동 Failover 및 PITR 제공 | |
-| Cache | Redis | ElastiCache | 자동 Failover 및 Multi-AZ 고가용성 | |
-| NAT | - | NAT Gateway | 가용 영역 내 고가용성 및 자동 확장 | |
-| LB | - | ALB | ASG 네이티브 연동 및 Connection Draining | |
+| Backend | Spring Boot | Container | 안정성을 위한 OS 및 런타임 정밀 제어 |
+| AI | FastAPI | Container | 복잡한 전처리 파이프라인 자유도 확보 |
+| Frontend | Next.js | Container | Standalone 모드 최적화로 이미지 크기 80% 감축 |
+| Database | MySQL 8.0 | RDS | 자동 Failover 및 PITR 제공 |
+| Cache | Redis | ElastiCache | 자동 Failover 및 Multi-AZ 고가용성 |
+| NAT | - | NAT Gateway | 가용 영역 내 고가용성 및 자동 확장 |
+| LB | - | ALB | ASG 네이티브 연동 및 Connection Draining |
 
 ---
 
