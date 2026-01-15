@@ -444,7 +444,6 @@ node:\<version\>-alpine | 보안과 크기를 극대화한 초경량 이미지. 
 
 - **빠른 확장**: 40MB 경량 이미지로 ASG 확장 시 인스턴스 준비 시간 최소화
 - **CSR+SSR 호환성**: Next.js의 CSR/SSR 혼합 렌더링은 네이티브 의존성이 적어 Alpine 환경에서도 안정적 동작
-- **비용 절감**: 6대 확장 시 네트워크 트래픽 76% 감소 (1GB → 240MB)
 
 ```dockerfile
 
@@ -550,12 +549,15 @@ ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
 ```
 **[레이어 구성 상세]**
 
-레이어 (Layer) | 추정 크기 | 특성 및 변경 빈도 | 비고
+
+레이어 명칭 | 추정 크기 | 특성 및 변경 빈도 | 비고
 -- | -- | -- | --
-Node-Alpine Base | ~40MB | OS 및 Node.js 런타임. 거의 안 바뀜. | 기본 환경
-Dependencies (Deps) | ~80MB | standalone에 포함된 필수 라이브러리. 가끔 바뀜. | 핵심 의존성
-Standalone App | ~20MB | 컴파일된 서버 로직(server.js 등). 매우 자주 바뀜. | 비즈니스 로직
-Static & Public | ~10MB | 이미지 및 프론트엔드 정적 자원. 매우 자주 바뀜. | UI 리소스
+JRE-Alpine 기본 환경 | ~120MB | OS 및 Java 21 실행 환경 | 컨테이너 기초
+외부 의존성 (Deps) | ~150MB | 외부 라이브러리 (Spring 등). 안 바뀜. | 이미지의 핵심 용량
+스프링 부트 로더 | ~5MB | JAR 실행 엔진. 안 바뀜. | 정적 요소
+서비스 로직 (App) | ~10MB | API 비즈니스 로직. 매우 자주 바뀜. | 실제 배포 시 변경 부분
+
+
 
 
 ---
