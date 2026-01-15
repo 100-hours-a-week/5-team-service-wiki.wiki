@@ -45,7 +45,10 @@
   - **MAU:** 200,000
   - **DAU:** 30,000 (Stickiness 15%)
   - **Peak Concurrent Users:** 1,200 ~ 1,500
-    - *근거:* 토론이 **30분 고정 세션**이라 연결이 길게 유지됨 (Long-lived Connection)
+    - 산정 근거:
+      - 피크 시간대(19~23시, 4시간)에 DAU의 40~50% 집중 → 피크 방문자: 12,000~15,000명
+      - 동시 진행 토론방 기준: 200~250개 방 × 6명 = 1,200~1,500명
+      - Long-lived Connection: 30분간 WebSocket 연결 유지 → 메모리/FD 지속 점유
 
 - **벤치마크 참고(출처)**
   - Fable: 2023년 기준 약 40만 사용자(현재 400만이상)
@@ -130,44 +133,6 @@
 - "스펙 증설"보다 **트랜잭션/데이터 모델/큐잉/레이트리밋** 같은 설계가 중요
 
 **인스턴스 영향**: Backend-API, MySQL (RDS), Redis (레이트리밋)
-
-</details>
-
----
-
-### 1.2 요구량 요약 (Capacity Estimation)
-
-**평균/피크/이벤트 피크로 분리한 용량 추정**
-
-| Category | 평균(일상) | 피크(19~23시) | 이벤트 피크(인플루언서) | 위험 포인트 |
-|:---|---:|---:|---:|:---|
-| **Max Concurrent WebSockets** | 500~800 | **1,500 ~ 2,000** | (변동) | 메모리/FD/네트워크 |
-| **AI Processing Throughput** | 200~300 req/hour | **1,500 req/hour** | (변동) | 큐 적체/타임아웃 |
-| **DB Write Throughput** | 20~50 TPS | **100+ TPS** | **ApplyRPS 기반 급등** | 락/커넥션 풀 |
-| **Outbound Network Traffic** | Medium | High (Broadcast) | Medium~High | 브로드캐스트 비용 |
-
-<details>
-<summary>👉 <strong>[Click] 상세 산정 로직 (Calculation Logic)</strong></summary>
-
-<br>
-
-#### AI 검증 부하 (Scenario A)
-- 제출: `DAU × 제출율`
-- 피크 집중: `피크 제출량 / 피크 시간(초)`
-- 처리시간이 길면 워커 점유: `ConcurrentWorkers ≈ TPS × AvgLatencySec`
-
-#### 실시간 토론 동시성 (Scenario B)
-- 토론 참여자: `동시 방 수 × 방당 평균 인원`
-- 대기실 포함 동시: `토론 참여자 + 대기 인원`
-- 브로드캐스트(타이머/라운드): `OutboundMsgsPerSec ≈ rooms × participants × ticksPerSec`
-
-#### DB 쓰기 부하 (Scenario C)
-- 채팅 TPS: `TPS_chat = (동시 참여자 × 인당 메시지 수) / 토론시간(초)`
-- 진도율 TPS: `TPS_progress = (동시 사용자 × 업데이트 빈도(회/초) × 참여비율)`
-
-#### 이벤트 신청 폭주 (Scenario D)
-- `ApplyRPS = (노출 × CTR × 신청전환율) / BurstWindowSec`
-- `DB_Write_TPS ≈ ApplyRPS × writeOpsPerApply`
 
 </details>
 
