@@ -120,20 +120,21 @@ V2 업데이트로 인해 시스템 리소스 사용 패턴이 다음과 같이 
 
 ---
 
-# 제안 아키텍처
+## 4.제안 아키텍처
 
 <img width="1200" height="800" alt="스크린샷 2026-01-15 오전 9 41 40" src="https://github.com/user-attachments/assets/864e969f-d3d7-48da-b75f-9cc57406a797" />
 
-## 물리적 서버 분리나 고비용 관리형 서비스(RDS, ALB) 도입 대신, **단일 인스턴스 내에서의 '논리적 격리(Logical Isolation)'**를 v2의 핵심 인프라 전략으로 채택한다.
-
-| 서비스 | 기술 스택 | 구성 방식 | 선택 및 유지 근거 |
-| :--- | :--- | :--- | :--- |
-| Backend | Spring Boot | Container | **[메모리 방어]** JVM 힙 상한 + 컨테이너 메모리 상한을 통해, 누수/피크가 나도 “DB까지 동반 종료”를 최소화 |
-| AI | FastAPI | Container | **[CPU/메모리 제한]** AI 폭주가 BE/DB를 굶기지 않도록 CPU quota/메모리 상한 강제 |
-| Frontend | Next.js | Container | **[환경 정합성]** Node 버전/빌드 체인을 이미지로 고정해 drift 제거 |
-| Database | MySQL 8.0 | Container + Volume | **[고정비 최소화]** 관리형 비용을 피하되, 데이터는 Volume에 영구 저장. 다만 “동반 장애(호스트 장애)” 위험은 남으므로 **백업/복구 체계가 필수** |
-| Cache | Redis | Container | **[지연 최소화]** 단일 호스트 내 통신으로 지연 최소화. 단, Redis도 호스트 장애 시 함께 다운되므로 “캐시 특성”에 맞게 설계(재생성 가능/TTL 중심) |
-| Infra | Docker Compose | Single Instance | **[배포 범위 분리]** Stateful(DB/Redis)는 가능한 한 재기동 최소화. App만 교체하여 배포 리스크를 줄임 |
+---
+### 인프라 구성 요약
+| 서비스 | 기술 스택 | 구성 방식 | 선택 및 유지 근거 | 비용 |
+| :--- | :--- | :--- | :--- | :--- |
+| Backend | Spring Boot | Container |  | |
+| AI | FastAPI | Container |  | |
+| Frontend | Next.js | Container | | |
+| Database | MySQL 8.0 | RDS |  | |
+| Cache | Redis | Elastic Cache |  | |
+| NAT | - | NAT Gateway | | |
+| LB | - | ALB | | | 
 
 물리적인 VPC 분리가 불가능한 단일 인스턴스 환경이므로, **Docker Network**를 활용해 가상의 'Private Subnet' 을 이용함
 
