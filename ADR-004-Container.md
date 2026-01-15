@@ -429,89 +429,305 @@ ghcr.io는 무료 한도가 제한적이고 외부 Pull 비용이 발생하며, 
 
 ### 6.3 Dockerfile 설계 및 최적화 전략
 
-#### 6.3.1 Frontend (Next.js) — 빌드 속도 및 처리량 최적화
+#### 6.3.1 Frontend (Next.js CSR+SSR) - 베이스 이미지 비교
 
-4 vCPU를 활용하여 빌드 속도를 높이고, 메모리 여유를 통해 안정적인 SSR(Server Side Rendering)을 보장한다.
+
+이미지 종류 | 특징 | 용도
+-- | -- | --
+node:\<version\> | 가장 무거운 표준 이미지 (Debian 기반). 모든 도구와 라이브러리 포함 | 로컬 개발 환경, 복잡한 컴파일이 필요한 빌드 단계
+node:\<version\>-slim | 표준 이미지에서 필수 요소만 남긴 버전. glibc 기반으로 호환성 우수 | 네이티브 모듈이 필요한 서버 환경, 안정성이 중요한 배포
+node:\<version\>-alpine | 보안과 크기를 극대화한 초경량 이미지. musl 기반 | CSR/SSR 혼합 배포, ASG 확장 속도가 중요한 환경
+
+#### 선정: `node:18-alpine`
+
+**근거:**
+
+- **빠른 확장**: 40MB 경량 이미지로 ASG 확장 시 인스턴스 준비 시간 최소화
+- **CSR+SSR 호환성**: Next.js의 CSR/SSR 혼합 렌더링은 네이티브 의존성이 적어 Alpine 환경에서도 안정적 동작
+- **비용 절감**: 6대 확장 시 네트워크 트래픽 76% 감소 (1GB → 240MB)
 
 ```dockerfile
-# 스테이지 1: 빌드 (4 vCPU 활용으로 빌드 속도 향상)
-FROM node:18-alpine AS builder
+
+# ---------- 1. 의존성 설치 단계 (Deps) ----------
+FROM node:20-alpine AS deps
+RUN apk add --no-cache libc6-compat
 WORKDIR /app
-
-# 캐시 효율을 위해 의존성 파일 먼저 복사
 COPY package*.json ./
-RUN npm ci --prefer-offline --no-audit
+RUN npm ci
 
+# ---------- 2. 빌드 단계 (Builder) ----------
+FROM node:20-alpine AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# Next.js standalone 빌드
+# ISR/SSR을 위한 환경 변수 필요 시 여기에 추가
 RUN npm run build
 
-# 스테이지 2: 실행
-FROM node:18-alpine AS runner
+# ---------- 3. 실행 단계 (Runner) ----------
+FROM node:20-alpine AS runner
 WORKDIR /app
+
 ENV NODE_ENV=production
 
-# standalone 모드 결과물만 복사
-COPY --from=builder /app/.next/standalone ./
-COPY --from=builder /app/.next/static ./.next/static
+# 보안을 위해 비루트(non-root) 사용자 생성
+RUN addgroup --system --gid 1001 nodejs
+RUN adduser --system --uid 1001 nextjs
+
+# standalone 결과물만 복사 (이미지 크기 획기적 축소)
 COPY --from=builder /app/public ./public
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+
+USER nextjs
 
 EXPOSE 3000
-# 8GB 환경이므로 Node의 메모리 제한을 필요시 상향 조절 가능 (기본값도 충분)
+ENV PORT 3000
+
+# server.js는 standalone 빌드 시 자동 생성됩니다.
 CMD ["node", "server.js"]
 ```
 
-#### 6.3.2 Backend (Spring Boot) — 넉넉한 힙(Heap) 메모리 할당
+**[레이어 구성 상세]**
 
-8GB RAM 환경이므로 JVM이 더 많은 객체를 캐싱하고 GC 부하를 줄일 수 있도록 메모리 설정을 대폭 상향한다.
+레이어 명칭 | 추정 크기 | 특성 및 변경 빈도
+-- | -- | --
+Node-Alpine 기본 환경 | ~40MB | OS 및 Node.js 런타임. 거의 안 바뀜.
+필수 의존성 (라이브러리) | ~80MB | 실행에 꼭 필요한 외부 라이브러리. 가끔 바뀜.
+서비스 비즈니스 로직 | ~20MB | 컴파일된 서버 로직(server.js 등). 매우 자주 바뀜.
+UI 리소스 및 정적 자산 | ~10MB | 이미지, 폰트 등 정적 자원. 매우 자주 바뀜.
+
+
+#### 6.3.2 Backend-API (Spring Boot) - 베이스 이미지 비교
+
+
+이미지 종류 | 특징 | 용도
+-- | -- | --
+node:<version> | 가장 무거운 표준 이미지 (Debian 기반). 모든 도구와 라이브러리 포함 | 로컬 개발 환경, 복잡한 컴파일이 필요한 빌드 단계
+node:<version>-slim | 표준 이미지에서 필수 요소만 남긴 버전. glibc 기반으로 호환성 우수 | 네이티브 모듈이 필요한 서버 환경, 안정성이 중요한 배포
+node:<version>-alpine | 보안과 크기를 극대화한 초경량 이미지. musl 기반 | CSR/SSR 혼합 배포, ASG 확장 속도가 중요한 환경
+
+**선정**: `eclipse-temurin:21-jre-alpine`
+
+**근거**:
+
+- Java 21 : 팀 개발 환경 자바 버전 결정 사항
+- JRE only: 컴파일러 제거로 공격 표면 최소화
+- 4~6대 Backend-API 인스턴스 확장 시 pull 시간 단축
 
 ```dockerfile
-# 스테이지 1: 빌드
-FROM gradle:8-jdk21-alpine AS builder
-WORKDIR /app
-COPY . .
-# 4 vCPU를 활용한 병렬 빌드 수행
-RUN ./gradlew build -x test --parallel
 
-# 스테이지 2: 실행
+# ---------- 1. 빌드 단계 (Builder Stage) ----------
+FROM eclipse-temurin:21-jdk-alpine AS builder
+WORKDIR /app
+
+# 의존성 캐싱: 라이브러리 목록만 먼저 복사
+COPY .mvn/ .mvn
+COPY mvnw pom.xml ./
+# 실제 소스코드 없이 의존성만 미리 다운로드 (레이어 캐싱 활용)
+RUN ./mvnw dependency:go-offline
+
+# 소스 복사 및 빌드
+COPY src ./src
+RUN ./mvnw clean package -DskipTests
+
+# ---------- 2. 실행 단계 (Runner Stage) ----------
+FROM eclipse-temurin:21-jre-alpine AS runner
+WORKDIR /app
+
+# 보안: 비루트(non-root) 사용자 생성
+RUN addgroup -S spring && adduser -S spring -G spring
+USER spring:spring
+
+# 빌드 결과물(.jar)만 복사 (이미지 경량화의 핵심)
+COPY --from=builder /app/target/*.jar app.jar
+
+# 1,500명 동시 접속 처리를 위한 성능 및 가상 스레드 설정
+ENV JAVA_OPTS="-Dspring.threads.virtual.enabled=true -XX:+UseG1GC"
+
+EXPOSE 8080
+
+# 가볍고 빠른 실행
+ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
+```
+**[레이어 구성 상세]**
+
+레이어 (Layer) | 추정 크기 | 특성 및 변경 빈도 | 비고
+-- | -- | -- | --
+Node-Alpine Base | ~40MB | OS 및 Node.js 런타임. 거의 안 바뀜. | 기본 환경
+Dependencies (Deps) | ~80MB | standalone에 포함된 필수 라이브러리. 가끔 바뀜. | 핵심 의존성
+Standalone App | ~20MB | 컴파일된 서버 로직(server.js 등). 매우 자주 바뀜. | 비즈니스 로직
+Static & Public | ~10MB | 이미지 및 프론트엔드 정적 자원. 매우 자주 바뀜. | UI 리소스
+
+
+---
+#### 6.3.3 Backend-CHAT (Spring Boot WebSocket) - 베이스 이미지 비교
+
+항목 | eclipse-temurin:21-jre-alpine | eclipse-temurin:21-jre-jammy (Slim급)
+-- | -- | --
+이미지 크기 | 약 180MB (매우 작음) | 약 300MB ~ 350MB (상대적으로 큼)
+라이브러리 | musl libc (경량화 전용) | glibc (표준 리눅스 표준)
+ASG 확장/롤백 속도 | 매우 빠름 (Pull 시간 최소화) | 보통 (Alpine보다 1.5~2배 느림)
+WebSocket 호환성 | 우수 (일반적인 환경) | 최상 (표준 라이브러리 지원)
+네이티브 모듈 지원 | 일부 제약 있을 수 있음 | 제약 없음 (호환성 문제 거의 없음)
+1,500명 적합성 | 최적 (빠른 대응 중심) | △ 보통 (안정적이나 무거움)
+
+**선정**: `eclipse-temurin:21-jre-alpine`
+
+**근거**:
+
+- 배포 속도vs 안정성
+    - 1. [속도] 피크 타임 확장을 위한 기동 속도 확보
+        
+        피크 타임에 1,500명이 동시에 유입되는 상황에서 **이미지 Pull 및 기동 속도는 서비스 생존과 직결된다**.
+        
+        Slim 대비 약 2배 가벼운 Alpine을 선택해 인스턴스 준비 시간(Warm-up)을 최소화함으로써, 확장 지연으로 인한 **연쇄 과부하 장애**를 사전에 차단한다.
+        
+    - 2. [안정성] 장애 상황에서의 즉각적인 복구 능력
+        
+        WebSocket 연결이 집중되는 채팅 서버 특성상 예기치 않은 종료 가능성은 전제 조건이다.
+        
+        Alpine 기반의 빠른 재기동과 롤백을 통해, 죽지 않기를 기대하는 구조’보다 ‘수 초 내 복구 가능한 구조’를 선택하는 것이 실시간 토론 서비스에 더 적합하다고 판단했다.
+
+```dockerfile
+# ============================================
+# 1단계: 빌드 단계 (Builder Stage)
+# ============================================
+FROM eclipse-temurin:21-jdk-alpine AS builder
+WORKDIR /build
+
+# Gradle 의존성 캐싱을 위한 선복사
+COPY gradle gradle
+COPY build.gradle settings.gradle gradlew ./
+RUN ./gradlew dependencies --no-daemon --quiet
+
+# 소스 코드 복사 및 JAR 빌드
+COPY src src
+RUN ./gradlew bootJar --no-daemon --quiet && \
+    java -Djarmode=layertools -jar build/libs/*.jar extract --destination layers
+
+# ============================================
+# 2단계: 실행 단계 (Runner Stage)
+# ============================================
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-COPY --from=builder /app/build/libs/*.jar app.jar
 
-# [8GB 환경 최적화]
-# -Xmx2g: 최대 힙 메모리를 2GB로 할당 (기존 768m에서 대폭 상향)
-# -XX:+UseG1GC: 대용량 메모리에 효율적인 G1 Garbage Collector 사용
-ENTRYPOINT ["java", "-Xmx2g", "-Xms1g", "-XX:+UseG1GC", "-jar", "app.jar"]
+# 보안 및 환경 설정 (비루트 사용자, 시간대 설정)
+RUN addgroup -S spring && adduser -S spring -G spring && \
+    apk add --no-cache tzdata && \
+    cp /usr/share/zoneinfo/Asia/Seoul /etc/localtime
+
+# Spring Boot Layertools 기반 레이어별 복사 (캐싱 극대화)
+COPY --from=builder /build/layers/dependencies/ ./
+COPY --from=builder /build/layers/spring-boot-loader/ ./
+COPY --from=builder /build/layers/snapshot-dependencies/ ./
+COPY --from=builder /build/layers/application/ ./
+
+USER spring:spring
+EXPOSE 8081
+
+# JVM 및 애플리케이션 최적화 옵션
+# 가상 스레드(Virtual Thread) 활성화 및 Netty 메모리 풀링 적용
+ENV JAVA_OPTS="\
+-Xms1024m \
+-Xmx2048m \
+-Dspring.threads.virtual.enabled=true \
+-XX:+UseContainerSupport \
+-XX:MaxRAMPercentage=75.0 \
+-XX:+UseG1GC \
+-XX:MaxGCPauseMillis=200 \
+-XX:+UseStringDeduplication \
+-Dio.netty.allocator.type=pooled \
+-Dreactor.netty.pool.maxConnections=200 \
+-Dspring.profiles.active=prod"
+
+# 상태 확인 (WebSocket 연결 가능 여부 체크)
+HEALTHCHECK --interval=10s --timeout=5s --start-period=40s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider http://localhost:8081/actuator/health/readiness || exit 1
+
+# 우아한 종료 (WebSocket 세션 정리 시간 확보)
+STOPSIGNAL SIGTERM
+
+ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS org.springframework.boot.loader.launch.JarLauncher"]
 ```
 
-#### 6.3.3 AI Server (FastAPI) — 멀티 프로세스 가용성 확보
+레이어 명칭 | 추정 크기 | 특성 및 변경 빈도 | 비고
+-- | -- | -- | --
+JRE-Alpine 기본 환경 | ~120MB | OS 및 Java 21 실행 환경. 거의 안 바뀜. | 컨테이너의 기초 레이어
+외부 의존성 (라이브러리) | ~150MB | Spring, Netty, Jackson 등 외부 라이브러리. 거의 안 바뀜. | 이미지 용량의 대부분 차지
+스프링 부트 로더 | ~5MB | JAR 실행을 위한 로더 및 설정. 거의 안 바뀜. | 정적 요소
+내부 의존성 (스냅샷) | ~10MB | 프로젝트 내 공통 모듈 등 내부 라이브러리. 가끔 바뀜. | 내부 라이브러리 레이어
+서비스 로직 (애플리케이션) | ~10MB | 비즈니스 코드(Class), 설정 파일. 매우 자주 바뀜. | 실제 배포 시 변경되는 핵심 레이어
 
-4 vCPU를 활용하여 동시 요청 처리 성능을 높이고, 무거운 AI 모델 로딩 시에도 시스템 전체가 영향받지 않도록 구성한다.
+
+#### 6.3.4 FastAPI-AI - 베이스 이미지 비교
+
+
+항목 | python:3.11-slim | python:3.11-alpine
+-- | -- | --
+이미지 크기 | ~120MB | ~50MB
+패키지 호환성 | 완벽 (대부분 wheel 제공) | △ (일부 네이티브 컴파일 필요)
+빌드 속도 | 빠름 (wheel) | 느림 (소스 컴파일)
+TensorFlow/NumPy | 문제없음 | 컴파일 오류 가능
+Gemini SDK | 문제없음 | 추가 빌드 도구 필요
+
+**선정**: `python:3.11-slim`
+
+**근거**:
+
+- AI 라이브러리(TensorFlow, NumPy, Gemini SDK)는 **Alpine에서 컴파일 오류 빈번**
+- slim은 사전 빌드된 wheel 패키지 사용 → 빌드 시간 대폭 단축
+- 250개 토론방의 AI 요약 동시 요청 처리 시 **안정성이 이미지 크기보다 중요**
 
 ```dockerfile
-# 스테이지 1: 빌드
+# ============================================
+# 1단계: 빌드 단계 (Builder Stage)
+# ============================================
 FROM python:3.11-slim AS builder
 WORKDIR /app
+
+# 빌드에 필요한 도구 설치 
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# 가상환경 생성 및 의존성 설치 (레이어 캐싱 활용)
 COPY requirements.txt .
-# --no-cache-dir로 이미지 슬림화 유지
-RUN pip install --user --no-cache-dir -r requirements.txt
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+RUN pip install --no-cache-dir -r requirements.txt
 
-# 스테이지 2: 실행
-FROM python:3.11-slim
+# ============================================
+# 2단계: 실행 단계 (Runner Stage)
+# ============================================
+FROM python:3.11-slim AS runner
 WORKDIR /app
-COPY --from=builder /root/.local /root/.local
-COPY . .
 
-ENV PATH=/root/.local/bin:$PATH
+# 보안 및 환경 설정
+RUN addgroup --system aiuser && adduser --system --group aiuser
+ENV PATH="/opt/venv/bin:$PATH"
+ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
-EXPOSE 5000
+# 빌드 단계에서 설치된 가상환경만 복사 (경량화)
+COPY --from=builder /opt/venv /opt/venv
+COPY . .
 
-# [8GB/4 vCPU 최적화]
-# --workers 4: 4 vCPU를 활용하여 4개의 작업 프로세스를 띄움 (동시 처리량 향상)
-# --timeout 120: AI 추론 시간이 길어질 경우를 대비한 타임아웃 연장
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "5000", "--workers", "4", "--timeout-keep-alive", "120"]
+USER aiuser
+EXPOSE 8000
+
+# 성능 최적화: Workers 설정 (AI 연산 특성 반영)
+# Gunicorn + UvicornWorker 조합으로 대량 요청 처리
+ENV GUNICORN_CMD_ARGS="--workers 4 --worker-class uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000 --timeout 120"
+
+ENTRYPOINT ["gunicorn", "main:app"]
 ```
+
+레이어 명칭 | 추정 크기 | 특성 및 변경 빈도 | 비고
+-- | -- | -- | --
+파이썬 Slim 기본 환경 | ~120MB | OS 및 Python 런타임. 거의 안 바뀜. | 표준 glibc 기반 안정적 환경
+AI 의존 라이브러리 | ~400MB | PyTorch, FastAPI, Pandas 등. 가끔 바뀜. | 이미지 용량의 핵심 (변경 시 Pull 증가)
+가상환경 및 소스 코드 | ~20MB | 비즈니스 로직 및 추론 스크립트. 매우 자주 바뀜. | 실제 배포 시 변경되는 핵심 레이어
+
 
 ---
 
