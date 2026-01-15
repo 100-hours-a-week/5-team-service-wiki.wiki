@@ -48,7 +48,7 @@
     - *근거:* 토론이 **30분 고정 세션**이라 연결이 길게 유지됨 (Long-lived Connection)
 
 - **벤치마크 참고(출처)**
-  - Fable: 2023년 기준 약 40만 사용자, 1.4만 북클럽 규모 언급
+  - Fable: 2023년 기준 약 40만 사용자(현재 400만이상)
     - [[Source: Publishers Weekly](https://www.publishersweekly.com/pw/by-topic/digital/Apps/article/93818-as-fable-grows-the-mobile-book-club-platform-adds-personalization-features.html)]
 
 <details>
