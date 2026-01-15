@@ -9,7 +9,7 @@
 
 ---
 
-# **ADR-00X: 컨테이너 마이그레이션 검토**
+# **ADR-004: 컨테이너 마이그레이션 검토**
 
 ### **Status**
 - ⏳ **Under Review** (검토 중)
@@ -138,7 +138,7 @@ V2 업데이트로 인해 시스템 리소스 사용 패턴이 다음과 같이 
 
 ---
 
-<img width="2500" height="1600" alt="독토리" src="https://github.com/user-attachments/assets/5f5cd7a1-f9a9-487b-87b2-f1215ae61856" />
+<img width="1200" height="900" alt="독토리" src="https://github.com/user-attachments/assets/5f5cd7a1-f9a9-487b-87b2-f1215ae61856" />
 
 
 ---
