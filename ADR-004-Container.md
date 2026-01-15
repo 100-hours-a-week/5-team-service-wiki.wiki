@@ -121,7 +121,7 @@ V2 업데이트로 인해 시스템 리소스 사용 패턴이 다음과 같이 
 ---
 
 ## 4.제안 아키텍처
-<img width="2569" height="2668" alt="독토리" src="https://github.com/user-attachments/assets/5f5cd7a1-f9a9-487b-87b2-f1215ae61856" />
+<img width="2500" height="1600" alt="독토리" src="https://github.com/user-attachments/assets/5f5cd7a1-f9a9-487b-87b2-f1215ae61856" />
 
 
 ---
