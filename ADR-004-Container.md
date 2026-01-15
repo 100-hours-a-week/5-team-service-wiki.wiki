@@ -621,23 +621,11 @@ Redis 마스터 노드 장애 | 수동 Failover 필요 (수십 분) | 자동 Fai
 
 ---
 
-# 아래 부터는 **컨테이너** 선택이 우리 문제에 맞는지
-# 맞다면 컨테이너를 선택하기 위해 고려해본 것들에 대한 내용
----
-
-
-## **4. Alternative Solutions (문제별 대안 식별)**
-
-본 섹션에서는 현재 운영 모델의 한계를 해결하기 위한 **여러 실행·배포 대안**을 식별하고,
-각 대안이 컨테이너 마이그레이션의 필요성을 정당화하는지 여부를 평가한다.
-
-> ⚠️ 컨테이너는 본 섹션에서 **여러 대안 중 하나**로만 다룬다.  
-> 🧪 표시된 항목은 테스트 또는 실험을 통해 직접 검증 가능하다.
+## **6. 컨테이너 사용전략**
 
 ---
 
-
-## 4.1 실행 단위 및 격리 모델 비교 🧪
+## 4.1 실행 단위 및 격리 모델 비교
 ---
 
 ### 4.1.1 비교 대상(Options)
@@ -746,17 +734,15 @@ Redis 마스터 노드 장애 | 수동 Failover 필요 (수십 분) | 자동 Fai
 
 **따라서, 환경 불일치로 인한 배포 불확실성을 제거하고 8GB 인스턴스 자원을 가장 효율적으로 활용하기 위해 컨테이너 시스템을 도입한다.**
 
-
 ---
 
-### 4.2 컨테이너 이미지 빌드 도구 비교 🧪
+### 4.2 컨테이너 이미지 빌드 도구 비교
 
 > **Executive Summary (결론 요약)**
 > 서비스별 워크로드 특성(Backend, Frontend, AI)에 맞춰 가장 적합한 빌드 도구를 **교차 선정(Best-of-Breed)** 하였습니다.
-
 | 도메인 | 최종 선정 | 핵심 선정 사유 |
 | :--- | :--- | :--- |
-| **Backend** | **Jib** | **CI 속도:** 거대한 Java 라이브러리 레이어를 재사용하여 빌드 시간을 70% 단축 |
+| **Backend** | **Docker** | **안정성:** OS 및 런타임 환경에 대한 정밀 제어를 통해 성능 최적화 및 운영 안정성 확보 |
 | **Frontend** | **Docker** | **최적화:** Next.js `Standalone` 모드를 정밀 제어하여 이미지 크기 80% 감축 |
 | **AI/ML** | **Docker** | **유연성:** 복잡한 추론 로직과 커스텀 API 규격을 구현하기 위한 완전한 제어권 확보 |
 
@@ -764,77 +750,77 @@ Redis 마스터 노드 장애 | 수동 Failover 필요 (수십 분) | 자동 Fai
 
 #### 4.2.1 비교 기준 (Evaluation Criteria)
 
-1.  **개발 생산성 (Productivity):** 별도 학습 없이 기존 언어 생태계(Gradle, NPM) 내에서 빌드가 가능한가?
-2.  **CI/CD 보안 (Security):** Root 권한 없는 환경(Daemonless/Rootless)에서 빌드가 가능한가?
-3.  **이미지 최적화 (Optimization):**
-    * **Layer Caching:** 소스 변경 시 재빌드 시간을 최소화하는가?
-    * **Size:** 불필요한 파일(빌드 도구 등)을 제거하여 이미지를 경량화할 수 있는가?
+1.  **개발 생산성 (Productivity):** 별도 학습 없이 기존 언어 생태계(Gradle, NPM) 내에서 빌드가 가능한가?
+2.  **CI/CD 보안 (Security):** Root 권한 없는 환경(Daemonless/Rootless)에서 빌드가 가능한가?
+3.  **이미지 최적화 (Optimization):**
+    * **Layer Caching:** 소스 변경 시 재빌드 시간을 최소화하는가?
+    * **Size:** 불필요한 파일(빌드 도구 등)을 제거하여 이미지를 경량화할 수 있는가?
 
 #### 4.2.2 도구별 상세 특성 및 아키텍처
 
 <details>
-<summary><b>🛠️ [상세 펼치기] 1. 범용 빌드 도구 (Docker, Podman, Buildah, Kaniko)</b></summary>
+<summary><b> [상세 펼치기] 1. 범용 빌드 도구 (Docker, Podman, Buildah, Kaniko)</b></summary>
 <br>
 
 * **Docker (BuildKit)**
-    * **아키텍처:** Client-Server (Dockerd 데몬 필요).
-    * **특징:** 가장 널리 사용되는 표준. 최근 버전은 BuildKit을 통해 병렬 빌드와 향상된 캐싱 지원.
-    * **한계:** Root 권한 데몬이 필요하여 CI 환경에서 보안 취약점(단일 장애 지점)이 될 수 있음.
-    * **추천:** 일반적인 로컬 개발, 레거시 파이프라인.
+    * **아키텍처:** Client-Server (Dockerd 데몬 필요).
+    * **특징:** 가장 널리 사용되는 표준. 최근 버전은 BuildKit을 통해 병렬 빌드와 향상된 캐싱 지원.
+    * **한계:** Root 권한 데몬이 필요하여 CI 환경에서 보안 취약점(단일 장애 지점)이 될 수 있음.
+    * **추천:** 일반적인 로컬 개발, 레거시 파이프라인.
 
 * **Podman**
-    * **아키텍처:** Daemonless (데몬 없음).
-    * **특징:** Docker CLI와 호환되는 명령어 제공 (`alias docker=podman`).
-    * **장점:** Rootless 실행이 가능하여 보안성이 높으며, 내부적으로 Buildah 사용.
-    * **추천:** 보안이 중요한 서버, 로컬 개발 대체.
+    * **아키텍처:** Daemonless (데몬 없음).
+    * **특징:** Docker CLI와 호환되는 명령어 제공 (`alias docker=podman`).
+    * **장점:** Rootless 실행이 가능하여 보안성이 높으며, 내부적으로 Buildah 사용.
+    * **추천:** 보안이 중요한 서버, 로컬 개발 대체.
 
 * **Buildah**
-    * **아키텍처:** Daemonless.
-    * **특징:** OCI 호환 이미지를 빌드하기 위한 특수 도구. 런타임 없이 이미지 생성 가능.
-    * **장점:** 스크립트 기반으로 레이어를 정밀 제어할 수 있어 CI 파이프라인 통합에 유리.
-    * **추천:** 복잡한 CI 파이프라인, 이미지 초경량화 필요 시.
+    * **아키텍처:** Daemonless.
+    * **특징:** OCI 호환 이미지를 빌드하기 위한 특수 도구. 런타임 없이 이미지 생성 가능.
+    * **장점:** 스크립트 기반으로 레이어를 정밀 제어할 수 있어 CI 파이프라인 통합에 유리.
+    * **추천:** 복잡한 CI 파이프라인, 이미지 초경량화 필요 시.
 
 * **Kaniko**
-    * **아키텍처:** Daemonless (K8s Pod 내부 실행 최적화).
-    * **특징:** Docker 데몬에 의존하지 않고 User-space에서 Dockerfile 지시어 실행.
-    * **장점:** 권한이 제한된 컨테이너 환경(Unprivileged Container)에서 안전하게 실행.
-    * **추천:** Kubernetes 기반 CI/CD (Tekton, Jenkins on K8s).
+    * **아키텍처:** Daemonless (K8s Pod 내부 실행 최적화).
+    * **특징:** Docker 데몬에 의존하지 않고 User-space에서 Dockerfile 지시어 실행.
+    * **장점:** 권한이 제한된 컨테이너 환경(Unprivileged Container)에서 안전하게 실행.
+    * **추천:** Kubernetes 기반 CI/CD (Tekton, Jenkins on K8s).
 
 </details>
 
 <details>
-<summary><b>☕ [상세 펼치기] 2. 언어 특화 도구 (Jib, ko, Buildpacks)</b></summary>
+<summary><b> [상세 펼치기] 2. 언어 특화 도구 (Jib, ko, Buildpacks)</b></summary>
 <br>
 
 * **Jib (Java)**
-    * **특징:** Maven/Gradle 플러그인 형태. Dockerfile/Daemon 없이 빌드.
-    * **장점:** 애플리케이션을 `Dependency`, `Resource`, `Class`로 분리하여 레이어 구성. 코드 변경 시 종속성 레이어를 재사용하므로 **캐시 효율 극대화**.
-    * **추천:** Spring Boot 애플리케이션.
+    * **특징:** Maven/Gradle 플러그인 형태. Dockerfile/Daemon 없이 빌드.
+    * **장점:** 애플리케이션을 `Dependency`, `Resource`, `Class`로 분리하여 레이어 구성. 코드 변경 시 종속성 레이어를 재사용하므로 **캐시 효율 극대화**.
+    * **추천:** Spring Boot 애플리케이션.
 
 * **ko (Go)**
-    * **특징:** Go 바이너리 빌드 시스템 통합. Dockerfile 없이 동작.
-    * **장점:** 초경량 이미지 생성 및 SBOM 자동 생성 지원.
-    * **추천:** Go 마이크로서비스.
+    * **특징:** Go 바이너리 빌드 시스템 통합. Dockerfile 없이 동작.
+    * **장점:** 초경량 이미지 생성 및 SBOM 자동 생성 지원.
+    * **추천:** Go 마이크로서비스.
 
 * **Cloud Native Buildpacks (CNB)**
-    * **특징:** 소스 코드를 감지하여 자동 빌드 (`pack` CLI).
-    * **장점:** **Rebasing** 기능을 통해 앱 재빌드 없이 OS 보안 패치만 즉시 교체 가능. 대규모 운영 환경 유지보수에 탁월.
-    * **추천:** 다양한 언어 지원이 필요한 PaaS형 환경.
+    * **특징:** 소스 코드를 감지하여 자동 빌드 (`pack` CLI).
+    * **장점:** **Rebasing** 기능을 통해 앱 재빌드 없이 OS 보안 패치만 즉시 교체 가능. 대규모 운영 환경 유지보수에 탁월.
+    * **추천:** 다양한 언어 지원이 필요한 PaaS형 환경.
 
 </details>
 
 <details>
-<summary><b>🤖 [상세 펼치기] 3. AI/ML 특화 도구 (BentoML)</b></summary>
+<summary><b> [상세 펼치기] 3. AI/ML 특화 도구 (BentoML)</b></summary>
 <br>
 
 * **BentoML**
-    * **특징:** "Jib for AI". Python 코드 기반으로 Docker 이미지를 자동 생성하는 Unified Model Serving Framework.
-    * **장점:**
-        * **Dependency Hell 해결:** CUDA 버전, System 패키지, Python 의존성 자동 해결.
-        * **Serving-ready:** API 서버(FastAPI), 모니터링, 로깅 설정이 포함된 이미지 생성.
-    * **참고 자료:**
-        * [BentoML Containerization Guide](https://docs.bentoml.com/en/latest/guides/containerization.html)
-        * [Replicate Cog Repository](https://github.com/replicate/cog)
+    * **특징:** "Jib for AI". Python 코드 기반으로 Docker 이미지를 자동 생성하는 Unified Model Serving Framework.
+    * **장점:**
+        * **Dependency Hell 해결:** CUDA 버전, System 패키지, Python 의존성 자동 해결.
+        * **Serving-ready:** API 서버(FastAPI), 모니터링, 로깅 설정이 포함된 이미지 생성.
+    * **참고 자료:**
+        * [BentoML Containerization Guide](https://docs.bentoml.com/en/latest/guides/containerization.html)
+        * [Replicate Cog Repository](https://github.com/replicate/cog)
 
 </details>
 <br>
@@ -843,8 +829,8 @@ Redis 마스터 노드 장애 | 수동 Failover 필요 (수십 분) | 자동 Fai
 
 | 도구 | 아키텍처 | 보안 (Rootless) | Dockerfile 필요 | 주요 장점 | 추천 사용 사례 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Docker** | Daemon | 낮음 | **필요** | 표준, 정밀 제어(Multi-stage) | **Frontend (Next.js)**, 커스텀 환경 |
-| **Jib** | **Daemonless** | **높음** | **불필요** | Java 최적화, 빠른 빌드 | **Backend (Spring Boot)** |
+| **Docker** | Daemon | 낮음 | **필요** | 표준, 정밀 제어(Multi-stage) | **Backend, Frontend**, 커스텀 환경 |
+| **Jib** | **Daemonless** | **높음** | **불필요** | Java 최적화, 빠른 빌드 | 빠른 배포가 필요한 MSA |
 | **BentoML** | **Daemonless** | **높음** | **불필요** | AI 모델 서빙 최적화 | **AI/ML 모델 서빙** |
 | **Buildpacks**| Daemonless | 높음 | 불필요 | 언어 감지, OS 패치 용이 | 다중 언어 환경 |
 | **Podman** | Daemonless | 높음 | 필요 | Docker CLI 호환 | 로컬 보안 강화 |
@@ -857,18 +843,15 @@ Redis 마스터 노드 장애 | 수동 Failover 필요 (수십 분) | 자동 Fai
 *(점수 기준: 1점-낮음 ~ 5점-매우 높음)*
 
 **A. Backend (Spring Boot)**
-* **특성:** 컴파일 언어, 많은 라이브러리 의존성, CI 빌드 속도 중요.
+* **특성:** 컴파일 언어, 안정적인 런타임 환경 중요, OS 레벨의 정밀 튜닝 필요.
 
-| 도구 | 생산성 | 보안 | 최적화(캐시) | 총점 | 선정 여부 |
+| 도구 | 생산성 | 보안 | 최적화(커스텀) | 총점 | 선정 여부 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| Docker | 3 | 2 | 3 | 8 | |
-| **Jib** | **5** | **5** | **5** | **15** | ** 채택** |
+| **Docker** | **3** | **3** | **5** | **11** | ** 채택** |
+| Jib | 5 | 5 | 2 | 12 | |
 
-> **🧪 [실험 결과] 빌드 속도 비교 (예시)**
-> * **실험 환경:** GitHub Actions (Ubuntu-latest), Spring Boot 3.x Project
-> * **Docker Multi-stage:** 평균 2분 30초 (Layer Caching 미적중 시 4분)
-> * **Jib:** **평균 45초** (의존성 레이어 재사용)
-> * **결과:** Jib 도입 시 CI 빌드 시간 약 **70% 단축** 예상.
+> **Selection Rationale:**
+> Jib은 빌드 속도 면에서 우수하나 OS 계층을 추상화하여 제어가 어렵다. 본 서비스의 최우선 가치인 **'안정성'**을 확보하기 위해, 다소 빌드 시간이 걸리더라도 Base Image 선정부터 JVM 튜닝까지 정밀하게 제어할 수 있는 **Docker**를 선정한다.
 
 **B. Frontend (Next.js)**
 * **특성:** `node_modules` 용량 과다. 실행 시 필요한 파일만 남기는 경량화 필수.
@@ -877,12 +860,6 @@ Redis 마스터 노드 장애 | 수동 Failover 필요 (수십 분) | 자동 Fai
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Docker** | 3 | 2 | **5** | **10** | ** 채택** |
 | Buildpacks | 5 | 4 | 2 | 11 | |
-
-> **🧪 [실험 결과] 이미지 크기 비교 (예시)**
-> * **실험 대상:** Next.js (SSR) Application
-> * **Buildpacks (Paketo):** 약 600MB (기본 런타임 포함)
-> * **Docker (Multi-stage + Standalone):** **약 120MB**
-> * **결과:** Docker 정밀 제어를 통해 이미지 크기 **80% 감소**, Cold Start 및 배포 속도 개선.
 
 **C. AI/ML Serving (Python) → Docker 선정**
 * **Priority Check:** `3. 제어 유연성`이 가장 중요함 (커스텀 파이프라인).
