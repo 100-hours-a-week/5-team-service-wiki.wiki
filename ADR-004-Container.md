@@ -460,7 +460,7 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# ISR/SSR을 위한 환경 변수 필요 시 여기에 추가
+# SSR을 위한 환경 변수 필요 시 여기에 추가
 RUN npm run build
 
 # ---------- 3. 실행 단계 (Runner) ----------
@@ -512,7 +512,6 @@ node:<version>-alpine | 보안과 크기를 극대화한 초경량 이미지. mu
 
 - Java 21 : 팀 개발 환경 자바 버전 결정 사항
 - JRE only: 컴파일러 제거로 공격 표면 최소화
-- 4~6대 Backend-API 인스턴스 확장 시 pull 시간 단축
 
 ```dockerfile
 
@@ -729,6 +728,109 @@ AI 의존 라이브러리 | ~400MB | PyTorch, FastAPI, Pandas 등. 가끔 바뀜
 가상환경 및 소스 코드 | ~20MB | 비즈니스 로직 및 추론 스크립트. 매우 자주 바뀜. | 실제 배포 시 변경되는 핵심 레이어
 
 
+#### 6.3.5 Docker-compose - 로컬용
+
+```dockerfile
+
+services:
+  # 1. 메인 데이터베이스 (PostgreSQL)
+  database:
+    image: postgres:16-alpine
+    container_name: service-db
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: myapp
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  # 2. 캐시 및 메시지 브로커 (Redis)
+  redis:
+    image: redis:7-alpine
+    container_name: service-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - app-network
+
+  # 3. Backend-API (Spring Boot)
+  backend-api:
+    build:
+      context: ./backend-api # 폴더 경로에 맞춰 수정 필요
+      dockerfile: Dockerfile
+    container_name: backend-api
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/myapp
+      SPRING_DATASOURCE_USERNAME: user
+      SPRING_DATASOURCE_PASSWORD: password
+      SPRING_REDIS_HOST: redis
+    depends_on:
+      - database
+      - redis
+    networks:
+      - app-network
+
+  # 4. Backend-CHAT (Spring Boot WebSocket)
+  backend-chat:
+    build:
+      context: ./backend-chat # 폴더 경로에 맞춰 수정 필요
+      dockerfile: Dockerfile
+    container_name: backend-chat
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/myapp
+      SPRING_REDIS_HOST: redis
+      # 가상 스레드 및 최적화 옵션은 Dockerfile ENV에 이미 포함됨
+    depends_on:
+      - database
+      - redis
+    networks:
+      - app-network
+
+  # 5. FastAPI-AI
+  fastapi-ai:
+    build:
+      context: ./fastapi-ai # 폴더 경로에 맞춰 수정 필요
+      dockerfile: Dockerfile
+    container_name: fastapi-ai
+    ports:
+      - "8000:8000"
+    depends_on:
+      - redis
+    networks:
+      - app-network
+
+  # 6. Frontend (Next.js)
+  frontend:
+    build:
+      context: ./frontend # 폴더 경로에 맞춰 수정 필요
+      dockerfile: Dockerfile
+    container_name: frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://backend-api:8080
+      NEXT_PUBLIC_CHAT_URL: ws://backend-chat:8081
+    depends_on:
+      - backend-api
+      - backend-chat
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  db-data:
+```
 ---
 
 ## 7. 인프라 구성 상세
