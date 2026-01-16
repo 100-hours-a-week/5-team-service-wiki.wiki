@@ -94,7 +94,7 @@
 <br>
 
 ## 🏗️ 아키텍처 구조 
-> (추후 작성 예정 : 이미지 혹은 도식 첨부)
+<img width="600" alt="image" src="https://github.com/user-attachments/assets/3c19af33-792a-4326-b0c9-59df85572348" />
 
 <br>
 
