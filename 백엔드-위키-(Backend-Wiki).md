@@ -150,7 +150,7 @@ chore: Checkstyle 및 EditorConfig 설정 적용 (#12)
 <br />
 
 ## 기술 검토 및 선정
-- [기술 검토 및 선정](https://boatneck-parent-637.notion.site/2e765db607aa809ba423dd3e7c6aafad?source=copy_link)
+- [기술 검토 및 선정](https://boatneck-parent-637.notion.site/v2-2e865db607aa802c9bb4e49122a7fc59?source=copy_link)
 
 <br />
 
