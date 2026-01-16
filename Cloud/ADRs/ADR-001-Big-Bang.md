@@ -446,7 +446,7 @@ Backend: Spring Boot (JVM)
 첫 서버 생성 후 실행 이후 메모리 확인:
 
 **테스트 전(서버 생성)**
-<img width="2414" height="232" alt="start" src="https://github.com/user-attachments/assets/9ec01bcb-8f35-416b-99df-97bab5d8c07b" />
+<img width="1200" height="232" alt="start" src="https://github.com/user-attachments/assets/9ec01bcb-8f35-416b-99df-97bab5d8c07b" />
 
 - 확인할 수 있는 사항
     - 기본적으로 OS 443MB 정도 차지
@@ -483,7 +483,7 @@ Backend: Spring Boot (JVM)
 <img width="1244" height="321" alt="CaddyMem" src="https://github.com/user-attachments/assets/1808ac20-f525-427b-b9e1-5e05a647fcaa" />
 
 **H2O**
-<img width="3794" height="290" alt="H2Omem" src="https://github.com/user-attachments/assets/0045df61-2295-423c-b730-94b8327e1283" />
+<img width="1200" height="200" alt="H2Omem" src="https://github.com/user-attachments/assets/0045df61-2295-423c-b730-94b8327e1283" />
 
 **OpenLightSpeed**
 <img width="1668" height="122" alt="openLightmem" src="https://github.com/user-attachments/assets/01ac1c38-255c-4c83-84ee-4deef2dc7b2c" />
@@ -574,7 +574,7 @@ Backend: Spring Boot (JVM)
 | 4회차 | 200 | 0.000161 | 0.000330 | 0.011098 |
 | **평균** | 200 | **0.000206** | **0.001119** | **0.011320** |
 
-<img width="3818" height="740" alt="H2OTest" src="https://github.com/user-attachments/assets/f11ec59f-1a84-4d30-9697-aed1f9e97d0e" />
+<img width="1500" height="600" alt="H2OTest" src="https://github.com/user-attachments/assets/f11ec59f-1a84-4d30-9697-aed1f9e97d0e" />
 
 ---
 
