@@ -4,27 +4,27 @@
 <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%EB%8D%B0%EC%9D%BC%EB%A6%AC-%EC%8A%A4%ED%81%AC%EB%9F%BC-(Daily-Scrum)"> Daily Scrum</a> </li>
     </ul>
 
-<h1> 📝 BE W I K I </h1>
+<h1> 📝 백엔드 위키 </h1>
     <ul>
         <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%EB%B0%B1%EC%97%94%EB%93%9C-%EC%9C%84%ED%82%A4-(Backend-Wiki)"> BE Wiki</a> </li>
     </ul>
 
-<h1> 🌍 FE W I K I </h1>
+<h1> 🌍 프론트엔드 위키 </h1>
     <ul>
         <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%ED%94%84%EB%A1%A0%ED%8A%B8%EC%97%94%EB%93%9C-%EC%9C%84%ED%82%A4-(Frontend-Wiki)"> FE Wiki</a></li>
     </ul>
 
-<h1> 🤖 AI W I K I </h1>
+<h1> 🤖 AI 위키 </h1>
     <ul>
         <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/AI-Wiki"> AI Wiki</a> </li>
     </ul>
 
-<h1> ☁️ Cloud W I K I </h1>
+<h1> ☁️ Cloud 위키 </h1>
     <ul>
         <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Cloud-Wiki"> Cloud Wiki</a></li>
     </ul>
 
-<h1> 🗓️ P L A N </h1>
+<h1> 🗓️ 프로젝트 일정 </h1>
     <ul>
 <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%EC%8A%A4%ED%94%84%EB%A6%B0%ED%8A%B8-%ED%94%8C%EB%9E%98%EB%8B%9D-(Sprint-Planinng)"> Sprint Planning</a> </li>
 <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Release%E2%80%90Planning%E2%80%90Template"> Release Planning</a> </li>
@@ -32,7 +32,7 @@
 <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Sprint%E2%80%90Backlog%E2%80%90Template"> Sprint Backlog</a> </li>
     </ul>
 
-<h1> 🔥 N O T I C E </h1>
+<h1> 🔥 프로젝트 공지 </h1>
     <ul>
         <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%ED%8C%80%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8-%EA%B3%B5%EC%A7%80-%EB%AA%A8%EC%9D%8C"> Notice </a> </li>
 <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/5%ED%8C%80-%EA%B7%9C%EC%B9%99"> Rule </a> </li>
