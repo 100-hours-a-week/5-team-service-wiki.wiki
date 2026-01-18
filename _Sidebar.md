@@ -1,4 +1,4 @@
-<h1> 🏠 H O M E </h1>
+<h1> 🏠 독토리 홈 </h1>
     <ul>
         <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki"> Home</a> </li>
 <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%EB%8D%B0%EC%9D%BC%EB%A6%AC-%EC%8A%A4%ED%81%AC%EB%9F%BC-(Daily-Scrum)"> Daily Scrum</a> </li>
@@ -39,7 +39,7 @@
 <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/PM-PL-%EB%AF%B8%ED%8C%85-%EA%B0%80%EC%9D%B4%EB%93%9C-(Meeting)"> Meeting Guide </a> </li>
     </ul>
 
-<h1> 👀 E T C </h1>
+<h1> 👀 기타 </h1>
 <ul>
        <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8-%EB%B9%84%EC%A0%84-(Product-Vision)"> Vision</a> </li>
         <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8-%EB%A1%9C%EB%93%9C%EB%A7%B5-(Roadmap)"> Roadmap</a> </li>
