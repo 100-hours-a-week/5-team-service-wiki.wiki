@@ -253,6 +253,8 @@ Response Body Example (JSON)
 ### Request Body Example (JSON)
 ```json
 {
+  "id": 9001,
+  "user_id": 505,
   "book_title": "데미안",
   "content": "헤르만 헤세의 '데미안'은 ..."
 }
