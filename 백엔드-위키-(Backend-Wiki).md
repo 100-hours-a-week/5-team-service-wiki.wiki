@@ -88,8 +88,6 @@ test | 테스트 추가/수정
 docs | 문서 수정(README/노션/주석)
 style | 포맷/컨벤션 수정(로직 변경 없음)
 chore | 설정/빌드/의존성/잡무(gradle, yml 등)
-build | 빌드 관련 변경(CI, packaging 등)
-deploy | 배포 관련 변경(Docker, infra 스크립트 등)
 content | 시드/리소스 파일 변경(선택)
 
 
