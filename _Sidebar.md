@@ -12,7 +12,7 @@
 <h1> 🌍 프론트엔드 위키 </h1>
     <ul>
         <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%ED%94%84%EB%A1%A0%ED%8A%B8%EC%97%94%EB%93%9C-%EC%9C%84%ED%82%A4-(Frontend-Wiki)"> FE Wiki</a></li>
-       <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%5BFE%5D-%EC%84%A4%EA%B3%84-%EC%A3%BC%EA%B0%84-%EA%B3%BC%EC%A0%9C-(260105-~-260118)"> FE 설계 문서</a></li>
+       <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%5BFE%5D-%EC%84%A4%EA%B3%84-%EC%A3%BC%EA%B0%84-(260105-~-260118)"> FE 설계</a></li>
        <li><a href="https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%5BFE%5D-MVP-%EA%B0%9C%EB%B0%9C-(260119-~-260201)"> FE MVP 개발</a></li>
     </ul>
 
