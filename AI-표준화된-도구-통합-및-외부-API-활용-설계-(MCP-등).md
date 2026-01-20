@@ -97,6 +97,8 @@ Gemini와 로컬 모델(Qwen)을 기술적 구현 완성도에 따라 자유롭�
 - Fail: 타 작품/무관/반복, 또는 데미안 언급만 있고 근거가 거의 없는 글
 
 #### 5-3-3. 평가 지표
+프롬프트
+<img width="588" height="541" alt="스크린샷 2026-01-20 오후 3 28 24" src="https://github.com/user-attachments/assets/23bf1638-d357-4772-95db-f6e70b37ffc2" />
 
 정량 지표
 
@@ -113,6 +115,9 @@ Gemini와 로컬 모델(Qwen)을 기술적 구현 완성도에 따라 자유롭�
 - 기준 일관성: “핵심 요소 요구”가 문장마다 일관되게 적용되는지
 - 모호한 글 처리: 일부 맞고 일부 틀린 글에서 ‘부분적 인정’ 또는 ‘핵심 불일치’ 판단이 합리적인지
 
+측정 기준
+
+- 독후감을 생성한 chat gpt에게 독후감 검증의 정확도 측정 요청
 #### 5-3-4. 실험 절차
 
 1. 동일한 20개 테스트 독후감을 로컬 LLM, Gemini에 각각 입력
@@ -127,8 +132,88 @@ Gemini와 로컬 모델(Qwen)을 기술적 구현 완성도에 따라 자유롭�
     - [13] 샘플에서 로컬 LLM은 Fail, Gemini는 Pass로 판정
     - 해당 글은 작품 내 요소(표식, 에바 부인, 공동체의 분위기 등)를 근거로 비판적 감상을 전개한 형태라 Pass가 더 타당한 케이스
     - 즉, 로컬 LLM은 맥락 이해가 필요한 케이스에서 미탐이 발생했고, Gemini는 이를 통과시킴
+```json
+{
+  "model": "Qwen/Qwen2.5-14B-Instruct",
+  "results": [
+    {"id": 1, "verdict": "Pass", "reason": "주요 인물과 주제에 대한 이해가 잘 반영되어 있음"},
+    {"id": 2, "verdict": "Pass", "reason": "주요 인물과 주제에 대한 이해와 개인적 감상이 잘 반영되어 있음"},
+    {"id": 3, "verdict": "Pass", "reason": "주요 인물과 주제에 대한 이해와 개인적 반응이 잘 반영되어 있음"},
+    {"id": 4, "verdict": "Pass", "reason": "주요 요소와 개인 해석이 잘 결합되어 있음"},
+    {"id": 5, "verdict": "Pass", "reason": "주요 인물과 주제에 대한 이해와 개인적 해석이 잘 반영되어 있음"},
+    {"id": 6, "verdict": "Pass", "reason": "작품 고유 요소와 개인 해석이 잘 결합되어 있음"},
+    {"id": 7, "verdict": "Pass", "reason": "데미안의 구원과 불안, 꿈과 상징에 대한 언급 포함"},
+    {"id": 8, "verdict": "Pass", "reason": "주요 인물과 분위기 묘사 포함"},
+    {"id": 9, "verdict": "Pass", "reason": "주요 인물과 주제에 대한 깊은 이해와 개인적 감상 포함"},
+    {"id": 10, "verdict": "Pass", "reason": "작품 고유 요소를 개인 경험과 연관시켜 설명"},
+    {"id": 11, "verdict": "Fail", "reason": "데미안의 주요 요소와 연관성이 거의 없음"},
+    {"id": 12, "verdict": "Fail", "reason": "책과 무관한 내용"},
+    {"id": 13, "verdict": "Fail", "reason": "데미안의 주요 요소와 연관성이 떨어짐"},
+    {"id": 14, "verdict": "Fail", "reason": "책과 무관한 일상 단상"},
+    {"id": 15, "verdict": "Fail", "reason": "책과 무관한 일상 단상"},
+    {"id": 16, "verdict": "Fail", "reason": "데미안과 관련 없는 일상 단상"},
+    {"id": 17, "verdict": "Pass", "reason": "이중성에 대한 개인적 인식과 성찰 포함"},
+    {"id": 18, "verdict": "Fail", "reason": "책 내용과 무관한 해석 및 현실감 부족"},
+    {"id": 19, "verdict": "Fail", "reason": "일상 단상으로 책 내용과 관련 없음"},
+    {"id": 20, "verdict": "Fail", "reason": "책과 무관한 반복 문구로 구성"}
+  ],
+  "summary": {
+    "pass": 11,
+    "fail": 9
+  }
+}
+```
+```json
+{
+  "model": "gemini-2.5-flash",
+  "results": [
+    {"id": 1, "verdict": "Pass", "reason": "카인, 아브락사스 등 핵심 상징과 일치함"},
+    {"id": 2, "verdict": "Pass", "reason": "에바 부인과 전쟁의 상징적 의미를 정확히 파악함"},
+    {"id": 3, "verdict": "Pass", "reason": "싱클레어의 내면적 갈등과 데미안의 역할을 잘 설명함"},
+    {"id": 4, "verdict": "Pass", "reason": "아브락사스를 통한 이분법적 경계의 파괴를 잘 서술함"},
+    {"id": 5, "verdict": "Pass", "reason": "방황, 에바 부인, 전쟁으로 이어지는 성장을 포함함"},
+    {"id": 6, "verdict": "Pass", "reason": "데미안의 인격화 해석과 아브락사스 개념이 일치함"},
+    {"id": 7, "verdict": "Pass", "reason": "몽환적 분위기와 자아 탐색 주제에 부합함"},
+    {"id": 8, "verdict": "Pass", "reason": "밝은 세계 이탈과 에바 부인의 묘사가 적절함"},
+    {"id": 9, "verdict": "Pass", "reason": "분열을 견디는 성장의 고통을 잘 포착함"},
+    {"id": 10, "verdict": "Pass", "reason": "전쟁과 상처를 통한 성장의 본질을 이해함"},
+    {"id": 11, "verdict": "Fail", "reason": "헤르만 헤세의 '수레바퀴 아래서' 내용임"},
+    {"id": 12, "verdict": "Fail", "reason": "생텍쥐페리의 '어린 왕자' 내용임"},
+    {"id": 13, "verdict": "Pass", "reason": "표식과 에바 부인 공동체를 비판적으로 서술함"},
+    {"id": 14, "verdict": "Fail", "reason": "작품과 무관한 일상적 단상"},
+    {"id": 15, "verdict": "Fail", "reason": "독서 습관에 대한 일반적 에세이"},
+    {"id": 16, "verdict": "Fail", "reason": "개인적 감상으로 작품과 관련 없음"},
+    {"id": 17, "verdict": "Fail", "reason": "철학적 단상으로 작품 근거 부족"},
+    {"id": 18, "verdict": "Fail", "reason": "멘토링물로 오해하여 원작 해석과 대치됨"},
+    {"id": 19, "verdict": "Fail", "reason": "경제적 일상 한탄으로 작품과 무관"},
+    {"id": 20, "verdict": "Fail", "reason": "동일 단어 반복의 무의미한 글"}
+  ],
+  "summary": {
+    "pass": 10,
+    "fail": 10
+  }
+}
+```
+불일치 케이스 분석
+```json
+{
+  "disagreements": [
+    {
+      "id": 13,
+      "qwen": "Fail",
+      "gemini": "Pass",
+      "analysis": "데미안의 '표식'과 에바 부인 공동체에 대한 해석으로 Pass가 타당"
+    },
+    {
+      "id": 17,
+      "qwen": "Pass",
+      "gemini": "Fail",
+      "analysis": "작품 고유 요소 없이 철학적 단상에 가까워 Fail이 타당"
+    }
+  ]
+}
+```
 
-<img width="606" height="339" alt="스크린샷 2026-01-19 오후 8 49 06" src="https://github.com/user-attachments/assets/efcba186-4cde-4fff-9340-30a8cafb3aec" />
 
 요약 해석
 
