@@ -244,7 +244,7 @@ Response Body Example (JSON)
 
 | 단계 | 이름 | 설명 | 입력 | 출력 |
 | --- | --- | --- | --- | --- |
-| 1 | Load Report | report_id로 독후감 조회 | `report_id` | report(content, meeting_session_id, user_id) |
+| 1 | Load Report | id로 독후감 조회 | `id` | report(content, id) |
 | 2 | Validation | LLM 규칙 기반으로 검증 수행 | content + evidence | validation result |
 | 3 | Return | 스프링에 결과 반환 | updated report | response |
 
