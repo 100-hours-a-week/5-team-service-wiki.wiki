@@ -234,7 +234,7 @@ Response Body Example (JSON)
 | --- | --- |
 | 호출 주체 | Spring |
 | 수신 주체 | FastAPI (AI 검증 서비스) |
-| Endpoint | `POST /api/book-reports/validate` |
+| Endpoint | `POST /api/book-reports/{id}/validate` |
 | 목적 | 독후감 AI 검증 수행 및 결과 반환(통과/반려 + 사유) |
 | 검증 포인트 | (1) 책 관련성 (2) 반복/의미 없음 여부 |
 
@@ -253,9 +253,9 @@ Response Body Example (JSON)
 ### Request Body Example (JSON)
 ```json
 {
-  "report_id": 9001,
+  "id": 9001,
   "user_id": 505,
-  "book_title": "데미안",
+  "title": "데미안",
   "content": "헤르만 헤세의 '데미안'은 ..."
 }
 ```
@@ -264,9 +264,8 @@ Response Body Example (JSON)
  통과 (200 OK)
 ```json
 {
-  "report_id": 9001,
+  "id": 9001,
   "user_id": 505,
-  "meeting_session_id": 10,
   "status": "SUBMITTED",
   "rejection_reason": null
 ```
@@ -276,8 +275,6 @@ Response Body Example (JSON)
 {
   "id": 9002,
   "user_id": 506,
-  "meeting_session_id": 10,
-  "content": "재미있었다. 재미있었다. 재미있었다...",
   "status": "REJECTED",
   "rejection_reason": "의미 없는 문장이 반복되어 독후감으로 보기 어렵습니다."
 }
