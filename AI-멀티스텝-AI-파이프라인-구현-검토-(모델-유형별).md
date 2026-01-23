@@ -37,22 +37,28 @@ Local LLM | kanana-1.5-8b-instruct-2505 | [비용 최적화] 독후감 논리 �
 
 ### 2-2. LLM 모델 성능 테스트 결과
 
-#### 기본 성능 측정
-모델 | 전체시간(s) | TPS | 생성토큰 | 에러
--- | -- | -- | -- | --
-Qwen2.5-7B-Instruct | 10.08 | 12.8 | 128 | None
-Mistral-7B-Instruct-v0.3 | 14.02 | 12.04 | 168 | None
-Llama-3.1-8B-Instruct | 11.45 | 11.3 | 128 | None
-Phi-3-mini-4k-instruct | 7.55 | 17.11 | 128 | None
+### 실험 설정
+- **프롬프트**: `다음 내용을 5줄로 요약해줘: 독서 모임 서비스에서 LLM으로 퀴즈를 생성하고 채점하는 실험을 진행했다.`
+- **생성 옵션**: `max_new_tokens=128`, `do_sample=False` (deterministic)
+- **측정 방식**
+  - Warm-up 1회 후 1회 측정
+  - `전체시간(s)` = `model.generate()` 1회 실행 시간
+  - `생성토큰` = `out_len - prompt_len`
+  - `TPS(tokens/sec)` = `생성토큰 / 전체시간`
 
-- 테스트 환경: Colab(T4)
-- 선정 모델: Qwen2.5-7B-Instruct
-- 선정 이유: 
-  - 단순 속도보다 **형식 준수 + 문장 완결성 + 맥락 유지**가 중요함.
-  - Phi-3-mini-4k-instruct는 TPS와 전체시간이 가장 좋지만, 출력이 깨지거나(문장 중간에 끊김/깨진 문자) 퀴즈 형식 자체를 만족하지 못함
-  - Mistral, Llama도 비슷한 수준이라 파라미터에 따라 성능이 나뉨 (4B, 8B)
-  - Mistral, Llama도 Qwen 대비 뚜렷한 우위가 없음. 
-  - 따라서 성능 대비 품질 리스크가 적은 7B 모델 선택
+### 결과 테이블
+| 모델 | 전체시간(s) | TPS | 생성토큰 | 에러 |
+|---|---:|---:|---:|---|
+| Qwen2.5-7B-Instruct | 3.88 | 32.98 | 128 | None |
+| Mistral-7B-Instruct-v0.3 | 4.27 | 30.01 | 128 | None |
+| Phi-3-mini-4k-instruct | 51.69 | 2.48 | 128 | None |
+| kanana-1.5-8b-instruct-2505 | 4.25 | 30.15 | 128 | None |
+
+- 테스트 환경: Colab(A100)
+### 요약/해석
+- **Qwen2.5-7B-Instruct**: TPS가 가장 높고 전체시간도 가장 짧아 **추론 성능 기준 1순위**.
+- **Mistral / Kanana**: TPS ~30 수준으로 비슷하며, Qwen 대비 소폭 느림.
+- **Phi-3-mini**: 동일 토큰 생성 기준으로 전체시간이 매우 길어(TPS 2.48) **현 구성에서는 비효율적**.
 
 ### 2-3. 시나리오 기반 LLM 모델 선정 실험 프로세스 정리 (Quiz 생성 → 후보 모델 풀이 → 채점)
 
@@ -79,7 +85,7 @@ Phi-3-mini-4k-instruct | 7.55 | 17.11 | 128 | None
 
 ##### 후보 모델 풀 (Candidate Pool)
 * Qwen/Qwen2.5-7B-Instruct
-* meta-llama/Llama-3.1-8B-Instruct
+* kanana-1.5-8b-instruct-2505
 * mistralai/Mistral-7B-Instruct-v0.3
 * microsoft/Phi-3-mini-4k-instruct
 
@@ -122,7 +128,9 @@ Phi-3-mini-4k-instruct | 0.6452 | 20 | 31 | 10
 #### 5. 최종 결론 및 향후 계획
 
 ##### 🏁 최종 선정: kanana-1.5-8b-instruct-2505
-파라미터가 조금 더 크지만 더 많은 문제를 받았고 정확도도 높았다
+#### 선정 이유:
+- Qwen은 정확도가 가장 높긴 했지만 많은 무효답안이 발생되어 신뢰도가 떨어진다
+- 처리 성능 측면에서도 Qwen과 kanana간의 차이가 별로 없다
 
 ##### 🚀 Next Step: 서빙 및 부하 테스트
 1. **서빙:** Ollama + FastAPI 기반 추론 서버 구축
