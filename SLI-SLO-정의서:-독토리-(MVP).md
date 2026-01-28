@@ -1,4 +1,4 @@
-# **SLI/SLO 정의서: 독토리 (MVP)
+# **SLI/SLO 정의서: 독토리 (MVP)**
 
 # 1. 서비스 개요 (Service Overview)
 
