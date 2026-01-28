@@ -50,7 +50,7 @@
 
 # 2. 핵심 사용자 여정 (Critical User Journeys, CUJs)
 
-서비스의 본질적 가치인 **"모임 탐색 → 참여 → 독서 인증(AI) → 모임 활동"**의 흐름을 보장하기 위해 우선순위를 선정함.
+서비스의 본질적 가치인 **"모임 탐색 → 참여 → 독서 인증(AI) → 모임 활동"** 의 흐름을 보장하기 위해 우선순위를 선정함.
 
 ## 2.1 MVP User Journeys
 
@@ -69,98 +69,137 @@
 
 ### 1.3.2 [0순위] 접근 및 인증
 
-모든 서비스 이용의 전제 조건입니다. 신규 로그인뿐만 아니라, 기존 로그인 사용자의 **세션 유지(토큰 갱신)**가 포함됩니다.
+모든 서비스 이용의 전제 조건입니다. 신규 로그인뿐만 아니라, 기존 로그인 사용자의 **세션 유지(토큰 갱신)** 가 포함됩니다.
+
+<details>
+<summary><b>🔍 [Flow] 인증 프로세스 시퀀스 다이어그램 (Click)</b></summary>
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as 사용자
+    participant Client as FE (Web)
+    participant Server as BE (API)
+    participant Kakao as 카카오 API
+    participant DB as User DB
+
+    Note over User, DB: 1. 소셜 로그인 시도
+    User->>Client: 카카오 로그인 버튼 클릭
+    Client->>Kakao: 인가 코드 요청
+    Kakao-->>Client: 인가 코드 발급
+    Client->>Server: POST /auth/login/kakao
+    
+    activate Server
+    Server->>Kakao: 액세스 토큰 요청/검증
+    Kakao-->>Server: 유저 정보 반환
+    Server->>DB: 사용자 조회 및 갱신 (Upsert)
+    DB-->>Server: 결과 반환
+    Server-->>Client: 200 OK (JWT Access/Refresh Token)
+    deactivate Server
+
+    Note over User, DB: 2. 접속 유지 (토큰 갱신)
+    User->>Client: 앱/웹 재진입
+    Client->>Server: POST /auth/tokens
+    activate Server
+    Server->>Server: 토큰 유효성 검증
+    Server-->>Client: 200 OK (New Access Token)
+    deactivate Server
 
 ```
-flowchart LR
-    User((사용자))
-    
-    subgraph P0_Critical [🚨 P0: 즉시 롤백]
-        API_Login[POST /auth/login]
-        API_Token[POST /auth/tokens]
-        DB_User[(User DB)]
-    end
-    
-    User -->|로그인 시도| API_Login
-    User -->|앱 진입/갱신| API_Token
-    
-    API_Login -->|Select/Insert| DB_User
-    API_Token -->|Valid Check| DB_User
-    
-    DB_User -.->|Connection Fail| Outage[🔥 전면 장애\n모든 기능 차단]
-    
-    style Outage fill:#f00,color:#fff,stroke:#333
-    style P0_Critical fill:#fff0f0,stroke:#f00,stroke-dasharray: 5 5
-```
+
+</details>
 
 - **개요**: 사용자가 카카오 계정으로 로그인하거나, 앱 사용 중 만료된 토큰을 자동으로 갱신하여 접속 상태를 유지하는 과정.
 - **사용자 목표**: 서비스에 진입하여 내 계정으로 활동할 수 있는 상태가 된다.
 - **비즈니스 중요도**: Critical.
   - 로그인이 불가능하면 [1, 2, 3, 5순위]의 핵심 기능(참여, 제출, 가입) 접근이 원천 차단됨.
+
 - **핵심 API**:
   - `POST /auth/login/kakao` : 카카오 인가 코드를 받아 서비스 토큰 발급.
   - `POST /auth/tokens` : 액세스 토큰 갱신 (가장 높은 호출 빈도, 가용성 핵심).
 
 ### 1.3.3 [1순위] 내 모임 접근 및 활동
+<details>
+<summary><b>🔍 [Flow] 모임 진입 시퀀스 다이어그램 (Click)</b></summary>
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as 사용자
+    participant Client as FE (Web)
+    participant Server as BE (API)
+    participant DB as Member DB
+
+    User->>Client: '내 모임' 메뉴 진입
+    Client->>Server: GET /users/me/meetings
+    
+    activate Server
+    Server->>DB: 내 모임 목록 조회 (Query)
+    Note right of DB: 조건: status=ONGOING, TODAY
+    DB-->>Server: 모임 데이터 반환
+    Server-->>Client: 200 OK (JSON List)
+    deactivate Server
+
+    Client->>Client: 데이터 검증 (Link Not Null?)
+    
+    alt 링크 존재 (Happy Path)
+        Client->>User: '입장하기' 버튼 활성화
+    else 링크 없음 (Data Error)
+        Client->>User: 🚨 버튼 비활성화 (장애 인지)
+    end
 
 ```
-flowchart LR
-    User((사용자))
-    
-    subgraph P0_Meeting [🚨 P0: 즉시 롤백]
-        API_My[GET /users/me/meetings]
-        DB_Member[(Member DB)]
-        LinkCheck{줌 링크 유무?}
-    end
-    
-    User -->|접속| API_My
-    API_My -->|조회| DB_Member
-    DB_Member --> LinkCheck
-    
-    LinkCheck --Exists--> Success[입장 성공]
-    LinkCheck --Null/Empty--> Disaster[🔥 접속 경로 차단\n(유저 이탈/환불)]
-    
-    style Disaster fill:#f00,color:#fff,stroke:#333
-    style LinkCheck fill:#ff9,stroke:#333
-```
+
+</details>
 
 - **개요**: 가입한 사용자가 모임 당일이나 평소에 자신의 모임 정보를 확인하고 화상 외의에 진입하는 과정.
 - **사용자 목표**: 내가 가입한 모임의 일정을 확인하고, 약속한 시간에 모임(화상 링크)에 진입한다.
 - **비즈니스 중요도**: **Critical**. 모임 시간에 접속이 안되면 사용자는 바로 이탈하며, 재방문율에 직접적인 영향이 있음
 - **실패 시 영향**: 사용자 이탈, 컴플레인 증가, 서비스 신뢰도 즉시 하락.
+
 - **핵심 API**:
   - `GET /users/me/meetings` (내 모임 목록 - status=ONGOING/TODAY)
   - `GET /users/me/meetings/{meetingId}` (모임 링크 및 D-day 확인)
 
 ### 1.3.4 [2순위] 독서 모임 탐색 및 가입
 
+<details>
+<summary><b>🔍 [Flow] 가입 트랜잭션 시퀀스 다이어그램 (Click)</b></summary>
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as 사용자
+    participant Client as FE (Web)
+    participant Server as BE (API)
+    participant DB as Meeting DB
+
+    User->>Client: 모임 상세 페이지 조회
+    Client->>Server: GET /meetings/{id}
+    Server-->>Client: 200 OK
+    
+    User->>Client: '참여하기' 클릭
+    Client->>Server: POST /meetings/{id}/participations
+    
+    activate Server
+    Server->>DB: Transaction Start
+    Server->>DB: 정원 체크 (Lock)
+    Server->>DB: 참여자 Insert
+    DB-->>Server: Commit
+    Server-->>Client: 200 OK (가입 완료)
+    deactivate Server
+    
+    Client->>User: 가입 완료 모달 노출
+
 ```
-flowchart LR
-    User((사용자))
-    
-    subgraph P1_Growth [⚠️ P1: 고위험]
-        API_List[GET /meetings]
-        API_Join[POST /participations]
-        DB_Meet[(Meeting DB)]
-        Payment[결제/등록 로직]
-    end
-    
-    User -->|탐색| API_List
-    API_List --> DB_Meet
-    
-    User -->|신청| API_Join
-    API_Join -->|Transaction| Payment
-    Payment -->|Insert| DB_Meet
-    
-    Payment -.->|Fail| Loss[💰 매출/유입 손실]
-    
-    style Loss fill:#f90,color:#fff,stroke:#333
-```
+
+</details>
 
 - **개요**: 사용자가 서비스에 유입되어 자신이 원하는 모임을 찾고, 참여 신청을 완료하는 과정.
 - **사용자 목표**: 자신의 관심사(장르, 일정)에 맞는 독서 모임을 발견하고 멤버가 된다.
 - **비즈니스 중요도**: **High**. 이 여정이 막히면 신규 유저 유입과 리텐션 사이클이 0이 됨.
 - **실패 시 영향**: 비즈니스 기회 손실.
+
 - **핵심 API**:
   - `GET /meetings` (목록 조회)
   - `GET /meetings/{meetingId}` (상세 조회)
@@ -168,71 +207,85 @@ flowchart LR
 
 ### 1.3.5 [3순위] 독후감 작성 및 AI 검증
 
-```
-flowchart LR
-    User((사용자))
+<details>
+<summary><b>🔍 [Flow] 독후감 제출 시퀀스 다이어그램 (Click)</b></summary>
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as 사용자
+    participant Client as FE (Web)
+    participant Server as BE (API)
+    participant AI as AI Server
+    participant DB as Report DB
+
+    User->>Client: 독후감 작성 및 제출
+    Client->>Server: POST /book-reports
     
-    subgraph Dependency [외부 의존성]
-        AI_Svr[AI Server\n(FastAPI/Gemini)]
+    activate Server
+    Server->>AI: 독후감 텍스트 검증 요청
+    AI-->>Server: 검증 결과 (Pass/Fail) 반환
+    
+    alt 검증 통과
+        Server->>DB: 독후감 저장
+        Server-->>Client: 200 OK (제출 완료)
+    else 검증 실패/AI 에러
+        Server-->>Client: 4xx/5xx (재시도 안내 or 우회)
     end
-    
-    subgraph P0_Activity [🚨 P0: 즉시 롤백]
-        API_Report[POST /book-reports]
-        DB_Report[(Report DB)]
-    end
-    
-    User -->|제출| API_Report
-    API_Report -->|검증 요청| AI_Svr
-    
-    AI_Svr --Success--> DB_Report
-    AI_Svr --Timeout/Error--> Blocked[⛔ 모임 참여 불가\n(Critical)]
-    
-    DB_Report -->|저장| Complete[제출 완료]
-    
-    style Blocked fill:#f00,color:#fff,stroke:#333
-    style AI_Svr fill:#ddd,stroke:#333,stroke-dasharray: 5 5
+    deactivate Server
+
 ```
+
+</details>
 
 - **개요**: 사용자가 독서를 수행했음을 증명하는 과정(핵심 차별화 포인트).
 - **사용자 목표**: 책을 읽은 뒤 독후감을 제출하고, AI를 통해 제대로 읽은 후 제출한 독후감인지 검증받는다.
 - **비즈니스 중요도**: **Medium**. 서비스 품질(Quality)의 척도이나 생존 조건은 아님.
 - **실패 시 영향**: AI 응답 지연 시 안내 메시지 노출 또는 모임장 검증으로 우회(Fail-open) 가능.
+
 - **핵심 API (System Boundaries)**:
   - `POST /meeting-rounds/{roundId}/book-reports` (AI 검증 트리거)
   - `GET /meeting-rounds/{roundId}/book-reports/me` (결과 조회)
 
 ### 1.3.6 [4순위] 독서 모임 개설
 
+<details>
+<summary><b>🔍 [Flow] 모임 생성 시퀀스 다이어그램 (Click)</b></summary>
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as 모임장
+    participant Client as FE (Web)
+    participant Server as BE (API)
+    participant External as 외부 API (Kakao/S3)
+    participant DB as Meeting DB
+
+    User->>Client: 도서 검색
+    Client->>Server: GET /books
+    Server->>External: 카카오 책 검색 요청
+    External-->>Server: 결과 반환
+    Server-->>Client: 200 OK
+    
+    User->>Client: 대표 이미지 업로드
+    Client->>Server: POST /presigned-url
+    Server-->>Client: URL 발급
+    Client->>External: S3 이미지 Put
+    
+    User->>Client: 모임 최종 개설
+    Client->>Server: POST /meetings
+    Server->>DB: 모임 정보 Insert
+    Server-->>Client: 200 OK (개설 완료)
+
 ```
-flowchart LR
-    User((모임장))
-    
-    subgraph External [외부 API]
-        Kakao[카카오 책 검색]
-        S3[이미지 스토리지]
-    end
-    
-    subgraph P2_Create [⚠️ P2: 중위험]
-        API_Book[GET /books]
-        API_Upload[POST /presigned-url]
-        API_Create[POST /meetings]
-    end
-    
-    User -->|책 검색| API_Book --> Kakao
-    User -->|이미지 등록| API_Upload --> S3
-    User -->|최종 생성| API_Create --> DB[(Meeting DB)]
-    
-    Kakao -.->|Error| Delay[개설 지연\n(서비스 중단 아님)]
-    
-    style Kakao fill:#ddd,stroke:#333,stroke-dasharray: 5 5
-    style S3 fill:#ddd,stroke:#333,stroke-dasharray: 5 5
-    style Delay fill:#bbb,color:#fff,stroke:#333
-```
+
+</details>
 
 - **개요**: 콘텐츠 공급자(모임장)가 모임을 생성하는 과정.
 - **사용자 목표**: 자신이 모임장이 되어 읽고 싶은 책으로 모임을 만들고 모집을 시작한다.
 - **비즈니스 중요도**: **Medium-High**. 콘텐츠(모임) 생성이 끊기면 서비스 지속 가능성위협
 - **실패 시 영향**: 콘텐츠 공급 지연. (단, 이미 만들어진 모임은 돌아가므로 당장 서비스가 멈춰 보이진 않음)
+
 - **핵심 API**
   - `GET /books` (도서 검색 - 외부 카카오 API 의존성 있음, 실패 시 UX 치명적)
   - `POST /uploads/presigned-url` (이미지 업로드 URL 발급)
@@ -371,7 +424,8 @@ MVP 단계에서는 **99.0% (하루 약 14분 장애 허용)** 수준을 현실�
 * 최상단: 현재 SLO 달성률 및 잔여 에러 버짓 (Burn Rate).
 * 중단: CUJ별 RPS(요청 수), Error Rate, Latency(P95, P99).
 * 하단: 인프라 메트릭 (CPU, Memory, DB Connection Pool).
-<img width="800" height="600" alt="image" src="https://github.com/user-attachments/assets/4d13c1f2-6472-4efc-a3de-1b47237ccf10" />
+  
+  > <img width="600" height="300" alt="image" src="https://github.com/user-attachments/assets/4d13c1f2-6472-4efc-a3de-1b47237ccf10" />
 
 
 
