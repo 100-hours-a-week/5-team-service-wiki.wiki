@@ -8,6 +8,7 @@
 서비스 성장 단계별로 왜 이런 선택을 했는지를 중심으로 축적된다.
 
 # 01.28 수 PL미팅 * 👉 문서: 
+[[Cloud] MVP 인프라 비용 현황 문서화](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%5Bcloud%5D-MVP-%EB%B9%84%EC%9A%A9%ED%98%84%ED%99%A9-%EB%AC%B8%EC%84%9C%ED%99%94)
 
 ---
 
