@@ -12,6 +12,8 @@
 
 [[Cloud] 인프라 운영 관리 체계 고도화 및 IaC 도입 방안](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/%5Bcloud%5D-%EC%9D%B8%ED%94%84%EB%9D%BC-%EC%9A%B4%EC%98%81-%EA%B4%80%EB%A6%AC-%EC%B2%B4%EA%B3%84-%EA%B3%A0%EB%8F%84%ED%99%94-%EB%B0%8F-IaC-%EB%8F%84%EC%9E%85-%EB%B0%A9%EC%95%88)
 
+[[Cloud] SLI/SLO](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/SLI-SLO-%EC%A0%95%EC%9D%98%EC%84%9C:-%EB%8F%85%ED%86%A0%EB%A6%AC-(MVP))
+
 ---
 
 ## 1. Overview
