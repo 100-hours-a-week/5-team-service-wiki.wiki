@@ -397,6 +397,65 @@ MVP 단계에서는 **99.0% (하루 약 14분 장애 허용)** 수준을 현실�
 | **SLI-04**<br>(응답 지연) | **P95 < 3,000ms** | **P95 Latency > 3,000ms**<br>(5분간 지속 시) | **[롤백 검토]**<br>일시적 스파이크는 무시하되, 5분 이상 지속 시 과부하(Capacity Issue)로 판단. |
 ---
 
+## 5. 배포 파이프라인 테스트 전략 (CD Testing Strategy)
+
+SLO를 위협하는 결함이 포함된 코드가 운영 환경(Production)에 노출되는 것을 방지하기 위해, 배포 파이프라인(GitHub Actions/Jenkins 등) 내에 **SLI 연계 스모크 테스트(Smoke Test)** 를 의무화함.
+
+### 5.1 테스트 매핑 요약 (SLI Alignment)
+
+복잡한 시나리오 테스트보다는 **"핵심 기능 생존 여부"** 확인에 집중.
+
+| 단계 | 테스트 유형 | 검증 대상 SLI | 통과 기준 (Pass Criteria) | 비고 |
+| --- | --- | --- | --- | --- |
+| **Post-Deploy** <br>(배포 직후) | **Smoke Test**<br> (API Health Check) | **SLI-01** (로그인) <br>**SLI-02** (모임 진입) | • HTTP 200 OK<br>• `body.link` Not Null | 운영 DB에 영향 없는 읽기(GET) 위주 검증. |
+| **Post-Deploy**<br>(배포 직후) | **Warm-up**<br> (Latency Check) | **SLI-04** (성공 응답 속도) | • P95 < 2,000ms <br>(목표치보다 보수적 설정) | 콜드 스타트 방지 및 응답 속도 스파이크 감지. |
+
+### 5.2 상세 테스트 시나리오
+
+#### 1) 로그인 및 인증 검증 (Verify SLI-01)
+
+* **목적**: 인증 서버 로직이나 카카오 API 연동 설정이 깨지지 않았는지 확인.
+* **방법**: 사전에 발급된 **테스트용 Long-lived Refresh Token**을 사용하여 토큰 갱신 API를 호출.
+* **실행 커맨드 (예시)**:
+
+  ```bash
+  # 토큰 갱신 API 호출 (401 발생 시 즉시 실패 처리)
+  curl -f -X POST /auth/tokens -d '{"refreshToken": "TEST_TOKEN"}'
+
+  ```
+
+
+#### 2) 핵심 데이터 정합성 검증 (Verify SLI-02)
+
+* **목적**: API가 200을 뱉더라도, 중요 데이터(Link)가 `null`로 내려오는 논리적 버그(Logical Bug) 감지.
+* **방법**: 테스트 계정의 '내 모임 목록'을 조회하고 `zoomLink` 필드 존재 여부 파싱.
+* **스크립트 로직**:
+
+  > 1. `GET /users/me/meetings` 호출
+  > 2. JSON 응답 파싱
+  > 3. List가 비어있지 않은지 확인
+  > 4. 첫 번째 아이템의 `link` 필드가 `null`이나 빈 문자열(`""`)이 아닌지 검증.
+
+#### 3) 기본 성능 스캔 (Verify SLI-04)
+
+* **목적**: 무거운 쿼리 변경이나 Nginx 설정 실수로 인한 Latency 폭증 방지 (초기 설정 실수 방지용 본격적인 부하 테스트가 아님)
+* **방법**: 가벼운 부하(VUser 5~10명)로 메인 페이지/모임 목록 API를 30초간 호출 (k6, JMeter 등 활용).
+* **차단 기준**: 
+  - 초기 5초(Warm-up 구간)를 제외한 나머지 구간의 P95 Latency < 2.0s.
+  - (운영 목표 3.0s보다 빡빡하게 잡아서, 트래픽이 없을 때조차 느리면 즉시 롤백)
+
+---
+
+### 5.3 롤백 트리거 (Automated Rollback)
+
+위 테스트 중 하나라도 실패(Fail)할 경우, CD 파이프라인은 다음 절차를 자동으로 수행해야 함.
+
+1. **Stop Routing**: Nginx가 새 버전의 인스턴스로 트래픽을 보내지 않도록 차단.
+2. **Revert**: 이전 버전의 컨테이너/인스턴스로 롤백.
+3. **Alert**: Discord 배포 채널에 **"🚨 배포 스모크 테스트 실패: 롤백됨"** 알림 전송.
+
+---
+
 ## 6. 운영 및 에러 버짓 정책 (Operational Policies)
 
 ### 6.1 에러 버짓 소진 시 규칙 (Budget Exhaustion Policy)
@@ -407,13 +466,12 @@ MVP 단계에서는 **99.0% (하루 약 14분 장애 허용)** 수준을 현실�
 * 포스트모텀(Post-mortem) 실시 후 재발 방지 대책 수립 시까지 배포 제한.
 
 
-
 ### 6.2 릴리즈 게이트 (Release Gate)
 
 - 스테이징 단계에서 주요 SLI 지표가 목표치의 **98%** 미만일 경우 배포 자동 취소(Rollback).
 
 ---
-
+## 별도 문서 작성 예정
 ## 7. 모니터링 및 알림 (Monitoring & Alerting)
 
 ### 7.1 Dashboard
@@ -428,15 +486,15 @@ MVP 단계에서는 **99.0% (하루 약 14분 장애 허용)** 수준을 현실�
   > <img width="600" height="300" alt="image" src="https://github.com/user-attachments/assets/4d13c1f2-6472-4efc-a3de-1b47237ccf10" />
 
 
-
 ### 7.2 Alerting 정책 (SLO 기반)
 
 *전통적인 임계치(Threshold) 방식이 아닌, 에러 버짓 소진 속도(Burn Rate) 기반 알림 권장.*
 
+### !참고! 팀원 협업 후 확정 예정
 | 구분 | 조건 (Condition) | 알림 채널 | 대응 수준 |
 | --- | --- | --- | --- |
-| **Page (긴급)** | **Burn Rate 14.4x** (2시간 내 버짓 2% 소진) | PagerDuty / 전화 | 즉시 대응 (새벽 포함) |
-| **Ticket (주의)** | **Burn Rate 6x** (6시간 내 버짓 5% 소진) | Slack / Jira | 업무 시간 내 대응 |
+| **Page (긴급)** | **Burn Rate 14.4x** (2시간 내 버짓 2% 소진) | 전화 | 즉시 대응 (새벽 포함) |
+| **Ticket (주의)** | **Burn Rate 6x** (6시간 내 버짓 5% 소진) | Discord | 업무 시간 내 대응 |
 | **Log (참고)** | 단순 에러 스파이크 | Slack (Muted) | 주간 리뷰 |
 
 ---
