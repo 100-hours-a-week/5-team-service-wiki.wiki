@@ -10,6 +10,8 @@
 # 02.03 수 PL미팅 * 👉 문서: 
 [독토리 mvp 바로 가기](https://doktori.kr)
 
+[디스콰이엇](https://disquiet.io/product/doktori-%EB%8F%85%ED%86%A0%EB%A6%AC)
+
 [[Cloud] 부하테스트 도구 선택 문서화](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/LoadTest)
 
 
