@@ -296,103 +296,21 @@ KoSimCSE | 0.6 | 0.8060 | 0.7908 | 0.7474 | 0.0586
     
     → 추천/퀴즈가 커지면 GPU 붙임으로 단계적 확장이 가능.
 
-## 3. 추천 시스템 구현 코드의 일부
-```python
-import numpy as np
-import faiss
-import lightgbm as lgb
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
-from sentence_transformers import SentenceTransformer
-from typing import List, Dict
+## 3. 추천 시스템 추천 방식 v1
+1. 유저의 reading_purpose, reading_genre 등 온보딩 정보를 쿼리화, 모임의 genre, description, leader_intro 등 모임에 대한 정보 쿼리화
+2. 벡터db에 저장 후 유사도 계산 후 상위 20개 모임 추출
+3. 20개를 디테일 보정 후 rerank
+4. rerank 방식: 
+    - 선호 장르면 genre_bonus를 더해 가산.
+    - 이미 선택된 같은 장르 개수만큼 duplicate_penalty를 빼서 장르 다양성을 확보.
+    - 자기 모임 제외: leader_user_id == user_id인 모임은 후보 점수에서 제거
+    - 모집 상태 체크: 재랭크에서도 한 번 더 status == RECRUITING만 사용
+    - 최종적으로 top_k까지 위 점수를 반복 계산하여 뽑고, 부족하면 남은 후보를 순서대로 채움.
+5. 최종 4개 선별 전 퍼스널 시드 방식 도입
+    - user_id와 모임 id를 합쳐 해시 → 그걸로 아주 작은 난수를 만들고 점수에 더함.
+    - 점수 차가 큰 후보는 그대로지만 동점, 비슷한 후보는 사용자마다 순서가 조금 달라짐
+6. 최종 모임 상위 4개 db에 저장
 
-# 1. 초기화 및 모델 로드
-app = FastAPI()
-
-# KURE-v1: 한국어 8,192 토큰 지원 임베딩 모델 (RunPod GPU 사용 권장)
-# nlpai-lab/KURE-v1 모델명을 사용하거나 로컬 경로를 지정하세요.
-embed_model = SentenceTransformer('nlpai-lab/KURE-v1', device='cuda')
-
-# FAISS 인덱스 초기화 (KURE-v1 출력 차원: 1024 / bge-m3 기반)
-dimension = 1024
-index = faiss.IndexFlatIP(dimension) # 코사인 유사도용 Inner Product 인덱스
-faiss.normalize_L2(np.zeros((1, dimension)).astype('float32')) # 정규화 준비
-
-# LightGBM 모델 로드 (학습된 모델 파일이 있다고 가정)
-# lgbm_ranker = lgb.Booster(model_file='lgbm_model.txt')
-# 테스트를 위한 가상 모델 (현업에서는 실제 로그 데이터로 학습된 모델 사용)
-class MockLGBM:
-    def predict(self, features): return np.random.rand(len(features))
-lgbm_ranker = MockLGBM()
-
-# 데이터 모델 정의
-class UserProfile(BaseModel):
-    user_id: str
-    interests: List[str]
-    past_activities: List[str]
-
-class RecommendRequest(BaseModel):
-    user_id: str
-
-# 2. 핵심 로직 함수
-def get_user_query_text(profile: UserProfile) -> str:
-    """유저 온보딩 정보를 임베딩용 텍스트로 변환 (V2)"""
-    return f"관심사: {', '.join(profile.interests)}. 활동 이력: {'. '.join(profile.past_activities)}"
-
-def fetch_features_for_ranking(user_id: str, club_ids: List[int]) -> np.ndarray:
-    """LightGBM 입력을 위한 정형 데이터 피처 생성 (V3)"""
-    # 실제 환경: RDBMS에서 유저 로그(클릭률, 체류시간 등)와 모임 정보를 가져와 결합
-    # 여기서는 샘플로 무작위 피처 생성 (예: [유저연령, 모임인기도, 태그일치도...])
-    return np.random.rand(len(club_ids), 10) 
-
-# 3. API 엔드포인트
-@app.post("/recommend")
-async def recommend_clubs(request: RecommendRequest):
-    try:
-        # STEP 1: 유저 정보 조회 및 텍스트화 (V2)
-        # mock_user_data = db.query(request.user_id) 
-        mock_user = UserProfile(user_id=request.user_id, interests=["스릴러", "심리학"], past_activities=["정유정 작가 북토크 참여"])
-        query_text = get_user_query_text(mock_user)
-
-        # STEP 2: KURE-v1 임베딩 생성 (V2)
-        user_embedding = embed_model.encode([query_text], normalize_embeddings=True)
-        
-        # STEP 3: FAISS Top-N 검색 (V2 후보군 추출)
-        top_n = 50
-        distances, indices = index.search(user_embedding.astype('float32'), top_n)
-        candidate_ids = indices[0].tolist()
-        v2_scores = distances[0].tolist()
-
-        # STEP 4: LightGBM Re-ranking (V3 정밀 재정렬)
-        # FAISS에서 뽑힌 후보들만 대상으로 정밀 계산
-        features = fetch_features_for_ranking(request.user_id, candidate_ids)
-        lgbm_scores = lgbm_ranker.predict(features)
-
-        # STEP 5: 최종 점수 합산 및 Top-4 선별
-        # 임베딩 유사도(v2_scores)와 유저 로그 점수(lgbm_scores)를 가중합산
-        final_scores = []
-        for i in range(len(candidate_ids)):
-            combined_score = (v2_scores[i] * 0.4) + (lgbm_scores[i] * 0.6)
-            final_scores.append((candidate_ids[i], combined_score))
-        
-        # 점수 순 정렬 후 상위 4개 추출
-        final_scores.sort(key=lambda x: x[1], reverse=True)
-        top_4_clubs = [{"club_id": int(cid), "score": float(sc)} for cid, sc in final_scores[:4]]
-
-        return {
-            "status": "success",
-            "user_id": request.user_id,
-            "recommendations": top_4_clubs
-        }
-
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-# 서버 실행 (터미널에서 실행 시: uvicorn filename:app --reload)
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
-```
 ### 4. 멀티스텝 구조 도입으로 기대되는 이점과 서비스 요구와의 관련성
 
 #### 1. 서비스 요구와의 관련성 (왜 필요한가?)
