@@ -89,8 +89,6 @@ Response Body Example (JSON)
 성공 시 (200 OK)
 ```json
 {
-  "status": "success",
-  "data": {
     "quiz": {
       "room_id": 10,
       "question": "소설 '1984'에서 모든 시민을 감시하는 가상의 통치자는?",
@@ -118,7 +116,6 @@ Response Body Example (JSON)
         "choice_text": "윈스턴 스미스"
       }
     ]
-  }
 }
 ```
 
