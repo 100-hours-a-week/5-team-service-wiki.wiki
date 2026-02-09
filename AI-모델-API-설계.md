@@ -13,7 +13,7 @@
 |---|---|
 | 호출 주체 | FastAPI (Batch Job) |
 | 수신 주체 | Spring |
-| Endpoint | `POST /api/recommendations` |
+| Endpoint | `POST /ai/recommendations` |
 | 목적 | 유저별 추천 모임 Top4 결과를 Spring(MySQL)에 적재 |
 | 호출 주기 | 매주 월요일 배치 종료 후 1회 (또는 재시도 포함) |
 
@@ -60,7 +60,7 @@
 | --- | --- |
 | 호출 주체 | Spring |
 | 수신 주체 | FastAPI |
-| Endpoint | `POST /api/quiz/generate` |
+| Endpoint | `POST /ai/quiz/generate` |
 | 목적 | 도서 기반 AI 퀴즈(문제, 4지선다 선택지, 정답) 생성 및 반환 |
 | 제한 사항 | 사용자별 일일 최대 15회 (초과 시 429 응답 + 버튼 비활성화를 위한 데이터 반환) |
 
@@ -143,7 +143,7 @@ Response Body Example (JSON)
 | --- | --- |
 | 호출 주체 | Spring |
 | 수신 주체 | FastAPI |
-| Endpoint | `POST /api/meeting-sessions/{meeting_session_id}/discussion-topics/generate` |
+| Endpoint | `POST /ai/meeting-sessions/{meeting_session_id}/discussion-topics/generate` |
 | 목적 | 회차별 토론 주제 3개 생성 및 저장 후 반환 |
 | 생성 개수 | 회차당 3개 고정 (`topic_no`: 1~3) |
 
@@ -234,7 +234,7 @@ Response Body Example (JSON)
 | --- | --- |
 | 호출 주체 | Spring |
 | 수신 주체 | FastAPI (AI 검증 서비스) |
-| Endpoint | `POST /api/book-reports/{id}/validate` |
+| Endpoint | `POST /ai/book-reports/{id}/validate` |
 | 목적 | 독후감 AI 검증 수행 및 결과 반환(통과/반려 + 사유) |
 | 검증 포인트 | (1) 책 관련성 (2) 반복/의미 없음 여부 |
 
@@ -296,7 +296,7 @@ Response Body Example (JSON)
 | --- | --- |
 | 호출 주체 | Spring |
 | 수신 주체 | FastAPI |
-| Endpoint | `POST /api/rooms/{room_id}/discussion-summary` |
+| Endpoint | `POST /ai/rooms/{room_id}/discussion-summary` |
 | 목적 | 채팅방(토론방)의 대화 로그를 기반으로 요약(찬/반 요약, 쟁점, 남은 질문) 생성 및 반환 |
 | 생성 규칙 | 찬/반 요약은 입장별 최대 3개, 문장이 길면 줄바꿈 처리, 항목은 1,2,3 또는 불릿 형태로 표시 |
 
