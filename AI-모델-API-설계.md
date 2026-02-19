@@ -80,6 +80,7 @@
 
 ```json
 {
+  "room_id": 10,
   "title": 1984,
   "author": "조지 오웰"
 }
