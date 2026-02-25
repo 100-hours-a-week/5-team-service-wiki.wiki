@@ -294,7 +294,7 @@ Response Body Example (JSON)
 | --- | --- |
 | 호출 주체 | Spring |
 | 수신 주체 | FastAPI |
-| Endpoint | `POST /ai/rooms/{room_id}/discussion-summary` |
+| Endpoint | `POST /ai/chat-rooms/{roomId}/discussion-summary` |
 | 목적 | 채팅방(토론방)의 대화 로그를 기반으로 요약(찬/반 요약, 쟁점, 남은 질문) 생성 및 반환 |
 | 생성 규칙 | 찬/반 요약은 입장별 최대 3개, 문장이 길면 줄바꿈 처리, 항목은 1,2,3 또는 불릿 형태로 표시 |
 
