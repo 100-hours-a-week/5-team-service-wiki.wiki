@@ -62,7 +62,6 @@
 | 수신 주체 | FastAPI |
 | Endpoint | `POST /ai/quiz/generate` |
 | 목적 | 도서 기반 AI 퀴즈(문제, 4지선다 선택지, 정답) 생성 및 반환 |
-| 제한 사항 | 사용자별 일일 최대 15회 (초과 시 429 응답 + 버튼 비활성화를 위한 데이터 반환) |
 
 ---
 
@@ -118,19 +117,10 @@ Response Body Example (JSON)
       }
     ]
 }
-```
 
-횟수 초과 시 (429 Too Many Requests)
-```json
-{
-  "status": "limit_exceeded",
-  "remaining_count": 0,
-  "message": "일일 퀴즈 추천 횟수를 초과하였습니다."
-}
-```
 ## 3. AI 토론 주제 추천 API (FastAPI → Spring)
 
-> 사용자가 **토론 주제 추천 버튼**을 클릭할 때, AI(LLM)가 해당 회차에 제출된 **독후감(id, content)** 을 기반으로 **토론 주제 3개**를 생성하여 프론트엔드에 반환하는 API입니다.  
+> 사용자가 **토론 주제 추천 버튼**을 클릭할 때, AI(LLM)가 해당 회차에 제출된 **독후감(id, content)** 을 기반으로 **토론 주제 1개**를 생성하여 백엔드에 반환하는 API입니다.  
 > 생성된 주제는 DB 테이블 `meeting_session_discussion_topic`에 저장되며, `topic_no(1~3)`로 순서를 관리합니다.
 
 ---
@@ -295,8 +285,8 @@ Response Body Example (JSON)
 | 호출 주체 | Spring |
 | 수신 주체 | FastAPI |
 | Endpoint | `POST /ai/chat-rooms/{roomId}/discussion-summary` |
-| 목적 | 채팅방(토론방)의 대화 로그를 기반으로 요약(찬/반 요약, 쟁점, 남은 질문) 생성 및 반환 |
-| 생성 규칙 | 찬/반 요약은 입장별 최대 3개, 문장이 길면 줄바꿈 처리, 항목은 1,2,3 또는 불릿 형태로 표시 |
+| 목적 | 채팅방의 대화 로그를 기반으로 요약(찬/반 요약, 쟁점, 남은 질문) 생성 및 반환 |
+| 생성 규칙 | roundNo가 1,2면 status가 pending -> 메모리에 캐싱, roundNo가 3이면 status가 final -> Response로 반환 |
 
 ---
 
@@ -321,6 +311,7 @@ Response Body Example (JSON)
 ```json
 {
   "summary": {
+    "status": "final",
     "pro": [
       "1. 대화가 끊겼을 때 AI가 질문을 던지면 흐름을 다시 살릴 수 있다.",
       "2. 논점을 정리해주면 참여자들이 서로의 입장을 빠르게 이해할 수 있다.",
