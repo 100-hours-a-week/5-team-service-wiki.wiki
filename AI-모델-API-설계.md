@@ -117,7 +117,7 @@ Response Body Example (JSON)
       }
     ]
 }
-
+```
 ## 3. AI 토론 주제 추천 API (FastAPI → Spring)
 
 > 사용자가 **토론 주제 추천 버튼**을 클릭할 때, AI(LLM)가 해당 회차에 제출된 **독후감(id, content)** 을 기반으로 **토론 주제 1개**를 생성하여 백엔드에 반환하는 API입니다.  
