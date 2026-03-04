@@ -7,13 +7,8 @@
 단순한 기술 설명이 아닌,
 서비스 성장 단계별로 왜 이런 선택을 했는지를 중심으로 축적된다.
 
-# 02.03 수 PL미팅 * 👉 문서: 
-[독토리 mvp 바로 가기](https://doktori.kr)
-
-[디스콰이엇](https://disquiet.io/product/doktori-%EB%8F%85%ED%86%A0%EB%A6%AC)
-
-[[Cloud] 부하테스트 도구 선택 문서화](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/LoadTest)
-
+# 03.04 수 PL미팅 * 👉 문서: 
+[DNS 컷오버](https://doktori.kr)
 
 ---
 
