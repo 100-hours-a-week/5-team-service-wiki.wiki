@@ -144,7 +144,7 @@
 
 ## **5. 서비스 배치 결정(워크로드 배치 전략)**
 
-![kubeadm-architecture](https://github.com/user-attachments/assets/2ea11242-c032-460d-b21e-5ab5d0348a88)
+![kubeadm-architecture](kubeadm-architecture-latest.png)
 
 이 장에서는 "무엇을 어디에 둘지"를 먼저 확정한다. 이후 6장에서 이 결정을 반영해 클러스터 구성을 설계한다.
 
