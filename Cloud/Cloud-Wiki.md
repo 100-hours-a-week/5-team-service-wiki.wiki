@@ -63,7 +63,7 @@
 * 목표: 
 * 도입 조건: 
 * 핵심 가치: 
-* 👉 문서: [Kubeadm 오케스트레이션 설계 (ADR-005)](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR-004-Container)
+* 👉 문서: [Kubeadm 오케스트레이션 설계 (ADR-005)](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/Kubernetes-%EC%98%A4%EC%BC%80%EC%8A%A4%ED%8A%B8%EB%A0%88%EC%9D%B4%EC%85%98-%EC%84%A4%EA%B3%84%EC%84%9C)
 
 ---
 
