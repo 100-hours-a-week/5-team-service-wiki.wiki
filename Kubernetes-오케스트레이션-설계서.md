@@ -143,7 +143,7 @@
 
 이 장에서는 "무엇을 어디에 둘지"를 먼저 확정한다. 이후 6장에서 이 결정을 반영해 클러스터 구성을 설계한다.
 
-<img width="1302" height="936" alt="image" src="https://github.com/user-attachments/assets/bb40b328-77dc-407f-9b64-dbe573104315" />
+<img width="1102" height="736" alt="image" src="https://github.com/user-attachments/assets/bb40b328-77dc-407f-9b64-dbe573104315" />
 
 
 ### **5.1 FE — S3/CloudFront(클러스터 외부)**
