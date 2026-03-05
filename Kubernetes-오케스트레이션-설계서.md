@@ -172,19 +172,19 @@ FE는 kubeadm 클러스터에 배치하지 않고 S3 + CloudFront로 제공
 - FE 서버 세션/서버 리다이렉트가 필수 요구사항으로 바뀔 때
 - Edge로 대체 불가한 서버 전용 기능이 FE에 추가될 때
 
-### **5.2 API — kubeadm 포함(스케줄러/컨슈머 포함 운영)**
+### **5.2 API — kubeadm 포함(CronJob 기반 정시 배치)**
 
 **결정**
 
 - `api`는 kubeadm 클러스터에 포함한다.
-- `MeetingScheduler`, `NotificationDeliveryConsumer` 등 스케줄러/컨슈머 성격의 백그라운드 작업은 초기에는 API 서비스 내부에서 함께 운영한다.
+- 정시 배치 성격의 작업(예: 미팅 스케줄러)은 API Deployment와 분리해 Kubernetes CronJob으로 운영한다.
 
 **결정 근거**
 
 - **핵심 사용자 여정의 진입점** — 모임 생성/참여, 독후감 제출 등 “제출→검증→상태 반영” 경로의 관문으로 장애/지연 시 사용자 신뢰 하락 영향이 가장 큼
 - **서비스 단위 확장/복구 필요** — 인스턴스(ASG) 중심 확장만으로는 서비스 단위 HPA, readiness 기반 트래픽 차단, 롤링 업데이트 안정성 확보가 제한됨. Pod 단위 운영으로 “필수 경로 연속성”을 정책으로 강제할 필요가 있음
 - **런타임 비정상 상태(살아있지만 장애) 대응 필요** — 스레드 고갈, 커넥션 풀 고갈, GC 지연 등으로 “프로세스는 살아있지만 서비스 품질이 붕괴”하는 상태를 readiness/liveness로 감지·교체(오토힐링)할 수 있어야 함
-- **운영 단순성 우선** — 초기 단계에서는 배포/운영 복잡도를 낮추기 위해 API 내부에서 단일 운영하되, 부하 증가 시 분리 전환 가능성을 열어둔다.
+- **작업 성격 기반 분리** — 사용자 요청 경로(API)와 정시 배치(CronJob)는 실행 특성이 달라 분리 운영 시 장애 영향 범위를 줄이기 쉽다.
 - **운영 표준의 일관 강제 필요** — Deployment/HPA/Probe/PDB/requests-limits/PriorityClass 등을 템플릿으로 표준화해 배포·복구·확장 기준을 코드(선언형)로 유지할 필요가 있음
 
 **초기 정책(요약)**
@@ -195,10 +195,10 @@ FE는 kubeadm 클러스터에 배치하지 않고 S3 + CloudFront로 제공
     - PDB: (PoC) `minAvailable=1` → (운영준비) `minAvailable=2`
     - PriorityClass: `high`
     - readiness/liveness: 필수
-- **API 내부 백그라운드 작업(스케줄러/컨슈머)**
-    - 기본 운영: API 프로세스 내 포함
-    - 중복 실행 방지: 락/리더 선출(예: ShedLock) 등 적용 고려
-    - 외부 호출 보호(FCM): 동시성/재시도/백오프 상한 명시
+- **정시 배치(CronJob)**
+    - 기본 운영: API Deployment와 분리된 CronJob
+    - 중복 실행 방지: `concurrencyPolicy: Forbid`
+    - 실패 제어: `backoffLimit`, `activeDeadlineSeconds` 설정
 
 ---
 
@@ -255,21 +255,31 @@ kubeadm 클러스터에는 api/chat 중심의 핵심 실시간 경로만 배치�
 | --- | --- | --- |
 | Control Plane × 1 | k8s-master | API Server, etcd, Scheduler, Controller Manager |
 | Worker NodePool × 1 | general-pool (worker 2대 시작) | api, chat Pod 스케줄링 |
-- CP에는 워크로드를 올리지 않는다.
-- worker는 `general-pool` 단일로 시작한다.
-- AI-WORKER는 EC2(Docker) 분리 운영이므로 클러스터 스케줄링 대상에서 제외한다.
-- 확장 시점: worker 증설 -> 필요 시 app 전용 풀 분리 검토.
 
-### **6.2 네트워크/CNI(Calico 1차)**
+**왜 1 Master + 2 Worker로 시작하는가**
+
+1. 제어면 안정성 우선
+   - Control Plane은 사용자 트래픽 처리와 분리해 클러스터 제어 기능(API/스케줄링/상태조정)의 안정성을 우선 확보한다.
+2. 최소 가용성 확보
+   - Worker 2대로 시작하면 노드 장애/배포 상황에서도 핵심 서비스(api/chat)의 최소 replica를 유지하기 쉽다.
+3. 초기 운영 복잡도 통제
+   - NodePool을 단일 `general-pool`로 두어 운영 난이도를 낮추고, 관측 데이터 확보 후 확장한다.
+4. 현재 배치 전략과의 정합성
+   - AI-WORKER는 EC2(Docker)로 분리되어 클러스터 자원을 점유하지 않으므로, 초기에는 api/chat 중심의 2-worker 구성이 합리적이다.
+5. 확장 기준 명확화
+   - 포화 징후(CPU/메모리/연결수) 관측 시 worker를 우선 수평 증설하고, 필요 시 워크로드 전용 노드풀 분리를 검토한다.
+
+### **6.2 네트워크/CNI**
 
 **네트워크 / CNI**
 
+- 최종 결정(현재 단계): `Calico`
 - CNI: Cilium 또는 Calico (eBPF 기반 관측 가능성 확보 시 Cilium 권장)
 - Pod CIDR: `192.168.0.0/16`
 - Service CIDR: `172.16.0.0/16`
 - 기존 prod VPC(`10.1.0.0/16`)와 CIDR가 겹치지 않도록 분리 설계
 
-**CNI 비교 (Calico vs Cilium)**
+**CNI 비교 (Calico vs Cilium vs Flannel)**
 
 | 항목 | Calico | Cilium | Flannel |
 | --- | --- | --- | --- |
@@ -356,51 +366,11 @@ sudo kubeadm join 10.1.10.11:6443 \
 
 ---
 
-## **7. GitOps/배포 고도화(ArgoCD + Helm)**
-
-### **7.1 현재 배포 상황(As-Is)**
-
-- 현재는 Docker 이미지 빌드 후 운영자가 서버/클러스터에 수동 반영하는 비중이 높다.
-- 서비스별 배포 절차가 분산되어 있어 환경별 설정 차이와 누락 가능성이 존재한다.
-- 장애/회귀 발생 시 "어느 커밋이 어떤 설정으로 반영됐는지" 추적이 느릴 수 있다.
-- 본 장의 GitOps 범위는 kubeadm 내부 워크로드(`api/chat`)이며, `ai-worker`는 EC2 Docker 운영 경로에서 별도로 관리한다.
-
-### **7.2 왜 ArgoCD가 필요한가**
-
-- PR 머지 후에도 실제 클러스터 상태가 Git 상태와 달라질 수 있는데, ArgoCD가 이를 감시하고 동기화해 drift를 줄인다.
-- 서비스 단위(`Application`) 배포 상태를 UI/이벤트로 확인할 수 있어 운영 가시성이 높아진다.
-- Sync 정책을 통해 수동 승인 배포와 자동 복구(self-heal)를 단계적으로 적용할 수 있다.
-
-### **7.3 변경 후 배포 파이프라인**
-
-1. 개발자가 기능 브랜치에서 코드/Helm values 수정 후 PR 생성
-2. 리뷰/검증 통과 후 `main` 머지
-3. CI가 이미지 빌드/푸시 후 Helm 값(태그) 업데이트
-4. ArgoCD가 `main` 기준으로 `api/chat` Application 동기화
-5. 배포 후 상태(Healthy/Synced), 이벤트, 롤백 이력 확인
-
-### **7.4 운영 모델(Helm + ArgoCD)**
-
-- Helm:
-  - `api`, `chat`를 각각 chart(values 분리)로 관리
-  - 환경별 값(`values-dev.yaml`, `values-prod.yaml`) 분리
-- ArgoCD:
-  - `Application` 단위로 서비스별 동기화
-  - 브랜치 전략: `main`(배포 기준), PR 머지 후 동기화
-  - sync policy: 운영은 기본 `manual`, 검증 후 `auto-prune/self-heal` 단계적 적용
-
-### **7.5 기대 효과**
-
-- 기존 Docker 수동 배포 대비 배포 이력/롤백/드리프트 추적이 명확해짐
-- 선언형 스펙 기반으로 운영 표준 재현성 확보
-
----
-
-## **8. 워크로드 설계(클러스터에 올라가는 것만)**
+## **7. 워크로드 설계**
 
 클러스터 내부 대상은 `api`, `chat`로 한정한다.
 
-### **8.1 컴포넌트 역할/통신(클러스터 내부 기준)**
+### **7.1 컴포넌트 역할/통신**
 
 1. `api` (Spring Boot)
     - 역할: 핵심 비즈니스 API, 인증/DB 반영
@@ -408,36 +378,36 @@ sudo kubeadm join 10.1.10.11:6443 \
 2. `chat` (WebSocket/SSE)
     - 역할: 실시간 연결 유지
     - 통신: `chat -> api`(필요 시)
-3. 스케줄러/컨슈머(API 내부)
-    - 역할: API 내부 백그라운드 작업 처리, 스케줄 실행
-    - 통신: `api -> DB`, `api -> 내부 큐/브로커(있다면)`
+3. 정시 배치(CronJob)
+    - 역할: 시간 기반 작업 실행(예: 매 1시간 미팅 스케줄러)
+    - 통신: `cronjob -> DB`, `cronjob -> 내부 큐/브로커(있다면)`
 
 외부 AI 경로:
 
 - `api -> ai-worker(EC2 Docker) -> RunPod`
 
-### **8.2 최소 스펙/정책 표(초기값)**
+### **7.2 최소 스펙/정책 표(초기값)**
 
 | 컴포넌트 | replicas (min/max) | requests / limits | HPA 기준 | 주요 정책 |
 | --- | --- | --- | --- | --- |
-| api | 2 / 4 | `cpu 300m / 800m`, `mem 512Mi / 1024Mi` | CPU 60% | PDB `minAvailable: 2`, `maxUnavailable: 0` |
-| chat | 2 / 4 | `cpu 300m / 1000m`, `mem 512Mi / 1536Mi` | CPU 60% 또는 연결수 기반 | PDB `minAvailable: 1`, `maxUnavailable: 0` |
+| api | 2 / 4 | `cpu 300m / 800m`, `mem 512Mi / 1GB` | CPU 60% | PDB `minAvailable: 2`, `maxUnavailable: 0` |
+| chat | 2 / 4 | `cpu 300m / 1c`, `mem 512Mi / 1.5GB` | CPU 60% 또는 연결수 기반 | PDB `minAvailable: 1`, `maxUnavailable: 0` |
 
-### **8.3 배포/복구 컨트롤러(Deployment/CronJob 등)**
+### **7.3 배포/복구 컨트롤러(Deployment/CronJob 등)**
 
 - Deployment: `api`, `chat`
 - 롤링: `maxUnavailable=0`, `maxSurge=1`
-- CronJob: 클러스터 내부 배치만 적용
-- 월요일 추천 배치가 EC2 AI 서버로 이동한다면 해당 CronJob은 클러스터에서 제거한다.
+- CronJob: 클러스터 내부 정시 배치에 적용(예: 미팅 스케줄러 1시간 주기)
+- 권장값: `concurrencyPolicy: Forbid`, `startingDeadlineSeconds: 180`, `backoffLimit: 2`
 
-### **8.4 포트/볼륨 구성 명세(초기안)**
+### **7.4 포트/볼륨 구성 명세(초기안)**
 
 | 컴포넌트 | 컨테이너 포트 | Service 포트 | 볼륨 구성 | 비고 |
 | --- | --- | --- | --- | --- |
 | api | 8080 | 8080 (ClusterIP) | `emptyDir`(임시), 로그는 stdout | 상태 데이터는 RDS 사용 |
 | chat | 8081 | 8081 (ClusterIP) | `emptyDir`(임시) | 세션 고정 저장소 미사용 |
 
-### **8.5 deployment.yml 예시(api)**
+### **7.5 deployment.yml 예시(api)**
 
 ```yaml
 apiVersion: apps/v1
@@ -496,12 +466,52 @@ spec:
 
 ---
 
+## **8. GitOps/배포 고도화(ArgoCD + Helm)**
+
+### **8.1 현재 배포 상황(As-Is)**
+
+- 현재는 Docker 이미지 빌드 후 운영자가 서버/클러스터에 수동 반영하는 비중이 높다.
+- 서비스별 배포 절차가 분산되어 있어 환경별 설정 차이와 누락 가능성이 존재한다.
+- 장애/회귀 발생 시 "어느 커밋이 어떤 설정으로 반영됐는지" 추적이 느릴 수 있다.
+- 본 장의 GitOps 범위는 kubeadm 내부 워크로드(`api/chat`)이며, `ai-worker`는 EC2 Docker 운영 경로에서 별도로 관리한다.
+
+### **8.2 왜 ArgoCD가 필요한가**
+
+- PR 머지 후에도 실제 클러스터 상태가 Git 상태와 달라질 수 있는데, ArgoCD가 이를 감시하고 동기화해 drift를 줄인다.
+- 서비스 단위(`Application`) 배포 상태를 UI/이벤트로 확인할 수 있어 운영 가시성이 높아진다.
+- Sync 정책을 통해 수동 승인 배포와 자동 복구(self-heal)를 단계적으로 적용할 수 있다.
+
+### **8.3 변경 후 배포 파이프라인**
+
+1. 개발자가 기능 브랜치에서 코드/Helm values 수정 후 PR 생성
+2. 리뷰/검증 통과 후 `main` 머지
+3. CI가 이미지 빌드/푸시 후 Helm 값(태그) 업데이트
+4. ArgoCD가 `main` 기준으로 `api/chat` Application 동기화
+5. 배포 후 상태(Healthy/Synced), 이벤트, 롤백 이력 확인
+
+### **8.4 운영 모델(Helm + ArgoCD)**
+
+- Helm:
+  - `api`, `chat`를 각각 chart(values 분리)로 관리
+  - 환경별 값(`values-dev.yaml`, `values-prod.yaml`) 분리
+- ArgoCD:
+  - `Application` 단위로 서비스별 동기화
+  - 브랜치 전략: `main`(배포 기준), PR 머지 후 동기화
+  - sync policy: 운영은 기본 `manual`, 검증 후 `auto-prune/self-heal` 단계적 적용
+
+### **8.5 기대 효과**
+
+- 기존 Docker 수동 배포 대비 배포 이력/롤백/드리프트 추적이 명확해짐
+- 선언형 스펙 기반으로 운영 표준 재현성 확보
+
+---
+
 ## **9. 적용 순서(우선 적용 순서)**
 
 1. `Namespace`, `Label/Selector`, `Service`, `Deployment(api/chat)`
 2. `Probe`, `PDB`, `PriorityClass`, `ResourceQuota/LimitRange`
 3. `kubeadm init/join` 실행 및 CNI(Calico) 적용
-4. API 내부 스케줄러/컨슈머 중복 실행 방지 정책 적용
+4. CronJob(정시 배치) 등록 및 중복 실행 방지 정책(`concurrencyPolicy: Forbid`) 적용
 5. `HPA(api/chat)` 적용 후 메트릭 기반 튜닝
 6. Helm chart 정리 -> ArgoCD Application 연결
 7. 운영 성숙 후 `CA` 도입 검토
