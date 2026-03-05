@@ -59,13 +59,15 @@
 
 ---
 
-Phase 5 — Kubeadm 오케스트레이션
-목표:
-도입 조건:
-핵심 가치:
-👉 문서: [Kubeadm 오케스트레이션 설계 (ADR-005)](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR-004-Container)
+### Phase 5 — Kubeadm 오케스트레이션
+* 목표: 
+* 도입 조건: 
+* 핵심 가치: 
+* 👉 문서: [Kubeadm 오케스트레이션 설계 (ADR-005)](https://github.com/100-hours-a-week/5-team-service-wiki/wiki/ADR-004-Container)
 
 ---
+
+
 ## 3. How to Use This Wiki (권장 사용 방식)
 * 새로운 인프라/배포 논의가 필요할 때
 → 기존 ADR 확인 후, 변경이 필요하면 새 ADR 작성
