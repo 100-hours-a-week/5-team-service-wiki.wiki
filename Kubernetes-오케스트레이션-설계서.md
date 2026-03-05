@@ -131,7 +131,7 @@
     - 필요한 부분부터 도입하는 방식이 가능해 초기 구축 부담을 통제하기 쉽다.
 3. 서비스 관점 이점
     - `api`, `chat`, `api-worker`는 kubeadm에서 Pod 단위로 분리 배포하고, 필수 경로 우선 정책을 실제로 실험할 수 있다.
-    - `ai-worker`는 ECS로 분리해 chat과의 자원 경합을 차단하고, 장애 전파 범위를 축소할 수 있다.
+    - `ai-worker`는 EC2 서버의 Docker 이미지 운영으로 분리해 chat과의 자원 경합을 차단하고, 장애 전파 범위를 축소할 수 있다.
     - `fe`는 S3/CloudFront로 분리해 클러스터가 핵심 실시간 경로 보호에 집중하도록 할 수 있다.
 4. EKS 대비 선택 논리
     - EKS는 운영 안정화 속도에 유리하지만, 초기 학습/내부 검증 단계에서는 제어 범위와 실험 유연성 측면에서 Kubeadm이 유리할 수 있다.
@@ -144,7 +144,7 @@
 
 ## **5. 서비스 배치 결정(워크로드 배치 전략)**
 
-<img width="1102" height="736" alt="image" src="https://github.com/user-attachments/assets/2ea11242-c032-460d-b21e-5ab5d0348a88" />
+![kubeadm-architecture](https://github.com/user-attachments/assets/2ea11242-c032-460d-b21e-5ab5d0348a88)
 
 이 장에서는 "무엇을 어디에 둘지"를 먼저 확정한다. 이후 6장에서 이 결정을 반영해 클러스터 구성을 설계한다.
 
@@ -228,11 +228,11 @@ FE는 kubeadm 클러스터에 배치하지 않고 S3 + CloudFront로 제공
 
 ---
 
-### **5.4 AI-WORKER — ECS 분리(클러스터 외부)**
+### **5.4 AI-WORKER — EC2(Docker) 분리 운영(클러스터 외부)**
 
 **결정**
 
-AI-WORKER는 kubeadm 클러스터에 포함하지 않고 ECS(또는 Fargate/ECS on EC2)로 분리 운영한다.
+AI-WORKER는 kubeadm 클러스터에 포함하지 않고 EC2 서버에서 Docker 이미지로 분리 운영한다.
 
 kubeadm 클러스터에는 api/chat 중심의 핵심 실시간 경로만 배치하여, 노드 자원 경합으로 인한 신뢰성 저하를 차단한다.
 
@@ -241,7 +241,7 @@ kubeadm 클러스터에는 api/chat 중심의 핵심 실시간 경로만 배치�
 - **RunPod Serverless 특성상 모델 로딩이 필수이며 메모리 비용이 큼** — RunPod Serverless는 요청 처리 전에 Canana 모델 로딩 과정이 필요하고, 이 로딩만으로 약 2.27GB 메모리가 사용됨. 즉, ai-worker는 구조적으로 "가벼운" 워크로드가 아니라 기본적으로 무거운 런타임 특성을 가짐
 - **공용 워커 노드 자원 사용 시 핵심 실시간 경로(특히 chat)에 부정적 영향 가능** — chat은 WebSocket/SSE 기반으로 동시 접속 증가 시 체감 품질이 즉시 하락하는 민감 경로. ai-worker가 동일 워커 노드에서 실행될 경우 CPU/메모리/네트워크 등 공용 자원을 사용하며, chat 지연 증가, 연결 불안정, 재시도 증가로 이어져 서비스 신뢰성 목표와 충돌할 수 있음
 - **신뢰성 목표 관점에서 AI는 격리(Blast Radius 최소화)가 우선** — 서비스의 핵심 목표는 평균 성능보다 필수 경로 연속성(제출→검증→상태반영, 채팅→요약반영) 유지. AI 호출 지연/실패는 불가피하므로, 이를 kubeadm 클러스터의 핵심 경로와 분리해 장애 전파를 최소화하는 설계가 합리적
-- **ECS 분리를 통해 운영 단위가 명확해지고, 확장/제어 전략을 AI 특성에 맞게 독립 적용 가능** — ai-worker는 레플리카 확장보다 동시성 상한(in-flight) + 타임아웃/서킷브레이커/재시도 상한이 핵심. ECS로 분리하면 ai-worker의 리소스/스케일 정책을 클러스터와 독립적으로 운영하여, k8s 노드 자원 잠식 없이 AI 비용/실패율/지연을 별도 정책으로 통제 가능
+- **EC2 분리를 통해 운영 단위가 명확해지고, 확장/제어 전략을 AI 특성에 맞게 독립 적용 가능** — ai-worker는 레플리카 확장보다 동시성 상한(in-flight) + 타임아웃/서킷브레이커/재시도 상한이 핵심. EC2로 분리하면 ai-worker의 리소스/스케일 정책을 클러스터와 독립적으로 운영하여, k8s 노드 자원 잠식 없이 AI 비용/실패율/지연을 별도 정책으로 통제 가능
 
 ---
 
@@ -257,7 +257,7 @@ kubeadm 클러스터에는 api/chat 중심의 핵심 실시간 경로만 배치�
 | Worker NodePool × 1 | general-pool (worker 2대 시작) | api, chat, api-worker Pod 스케줄링 |
 - CP에는 워크로드를 올리지 않는다.
 - worker는 `general-pool` 단일로 시작한다.
-- AI-WORKER는 ECS 분리이므로 클러스터 스케줄링 대상에서 제외한다.
+- AI-WORKER는 EC2(Docker) 분리 운영이므로 클러스터 스케줄링 대상에서 제외한다.
 - 확장 시점: worker 증설 -> 필요 시 app 전용 풀 분리 검토.
 
 ### **6.2 네트워크/CNI(Calico 1차)**
@@ -356,30 +356,57 @@ sudo kubeadm join 10.1.10.11:6443 \
 - 토큰/해시는 보안 정보로 취급하고 문서에는 마스킹된 예시만 기록한다.
 - CNI(Calico) 적용 후 `kubectl get nodes`가 `Ready` 상태인지 확인한다.
 
-### **6.8 GitOps/배포 고도화(ArgoCD + Helm)**
+---
+
+## **7. GitOps/배포 고도화(ArgoCD + Helm)**
+
+### **7.1 현재 배포 상황(As-Is)**
+
+- 현재는 Docker 이미지 빌드 후 운영자가 서버/클러스터에 수동 반영하는 비중이 높다.
+- 서비스별 배포 절차가 분산되어 있어 환경별 설정 차이와 누락 가능성이 존재한다.
+- 장애/회귀 발생 시 "어느 커밋이 어떤 설정으로 반영됐는지" 추적이 느릴 수 있다.
+- 본 장의 GitOps 범위는 kubeadm 내부 워크로드(`api/chat/api-worker`)이며, `ai-worker`는 EC2 Docker 운영 경로에서 별도로 관리한다.
+
+### **7.2 왜 ArgoCD가 필요한가**
+
+- PR 머지 후에도 실제 클러스터 상태가 Git 상태와 달라질 수 있는데, ArgoCD가 이를 감시하고 동기화해 drift를 줄인다.
+- 서비스 단위(`Application`) 배포 상태를 UI/이벤트로 확인할 수 있어 운영 가시성이 높아진다.
+- Sync 정책을 통해 수동 승인 배포와 자동 복구(self-heal)를 단계적으로 적용할 수 있다.
+
+### **7.3 변경 후 배포 파이프라인**
+
+1. 개발자가 기능 브랜치에서 코드/Helm values 수정 후 PR 생성
+2. 리뷰/검증 통과 후 `main` 머지
+3. CI가 이미지 빌드/푸시 후 Helm 값(태그) 업데이트
+4. ArgoCD가 `main` 기준으로 `api/chat/api-worker` Application 동기화
+5. 배포 후 상태(Healthy/Synced), 이벤트, 롤백 이력 확인
+
+### **7.4 운영 모델(Helm + ArgoCD)**
 
 - Helm:
   - `api`, `chat`, `api-worker`를 각각 chart(values 분리)로 관리
   - 환경별 값(`values-dev.yaml`, `values-prod.yaml`) 분리
 - ArgoCD:
   - `Application` 단위로 서비스별 동기화
-  - 브랜치 전략: `main`(배포 기준), PR 머지 후 자동 동기화
+  - 브랜치 전략: `main`(배포 기준), PR 머지 후 동기화
   - sync policy: 운영은 기본 `manual`, 검증 후 `auto-prune/self-heal` 단계적 적용
-- 기대 효과:
-  - 기존 Docker 수동 배포 대비 배포 이력/롤백/드리프트 추적이 명확해짐
-  - 선언형 스펙 기반으로 운영 표준 재현성 확보
+
+### **7.5 기대 효과**
+
+- 기존 Docker 수동 배포 대비 배포 이력/롤백/드리프트 추적이 명확해짐
+- 선언형 스펙 기반으로 운영 표준 재현성 확보
 
 ---
 
-## **7. 워크로드 설계(클러스터에 올라가는 것만)**
+## **8. 워크로드 설계(클러스터에 올라가는 것만)**
 
 클러스터 내부 대상은 `api`, `chat`, `api-worker`로 한정한다.
 
-### **7.1 컴포넌트 역할/통신(클러스터 내부 기준)**
+### **8.1 컴포넌트 역할/통신(클러스터 내부 기준)**
 
 1. `api` (Spring Boot)
     - 역할: 핵심 비즈니스 API, 인증/DB 반영
-    - 통신: `api -> DB`, `api -> ai-worker(ECS)`
+    - 통신: `api -> DB`, `api -> ai-worker(EC2 Docker)`
 2. `chat` (WebSocket/SSE)
     - 역할: 실시간 연결 유지
     - 통신: `chat -> api`(필요 시)
@@ -389,9 +416,9 @@ sudo kubeadm join 10.1.10.11:6443 \
 
 외부 AI 경로:
 
-- `api -> ai-worker(ECS) -> RunPod`
+- `api -> ai-worker(EC2 Docker) -> RunPod`
 
-### **7.2 최소 스펙/정책 표(초기값)**
+### **8.2 최소 스펙/정책 표(초기값)**
 
 | 컴포넌트 | replicas (min/max) | requests / limits | HPA 기준 | 주요 정책 |
 | --- | --- | --- | --- | --- |
@@ -399,14 +426,14 @@ sudo kubeadm join 10.1.10.11:6443 \
 | chat | 2 / 4 | `cpu 300m / 1000m`, `mem 512Mi / 1536Mi` | CPU 60% 또는 연결수 기반 | PDB `minAvailable: 1`, `maxUnavailable: 0` |
 | api-worker | 1 / 2 | `cpu 200m / 600m`, `mem 256Mi / 768Mi` | 초기 고정(필요 시 단계적) | 중복 실행 방지, 우선순위 낮음 |
 
-### **7.3 배포/복구 컨트롤러(Deployment/CronJob 등)**
+### **8.3 배포/복구 컨트롤러(Deployment/CronJob 등)**
 
 - Deployment: `api`, `chat`, `api-worker`
 - 롤링: `maxUnavailable=0`, `maxSurge=1`
 - CronJob: 클러스터 내부 배치만 적용
-- 월요일 추천 배치가 ECS로 이동한다면 해당 CronJob은 클러스터에서 제거한다.
+- 월요일 추천 배치가 EC2 AI 서버로 이동한다면 해당 CronJob은 클러스터에서 제거한다.
 
-### **7.4 포트/볼륨 구성 명세(초기안)**
+### **8.4 포트/볼륨 구성 명세(초기안)**
 
 | 컴포넌트 | 컨테이너 포트 | Service 포트 | 볼륨 구성 | 비고 |
 | --- | --- | --- | --- | --- |
@@ -414,7 +441,7 @@ sudo kubeadm join 10.1.10.11:6443 \
 | chat | 8081 | 8081 (ClusterIP) | `emptyDir`(임시) | 세션 고정 저장소 미사용 |
 | api-worker | 8082(health) | 내부 전용 필요 시 8082 | `emptyDir`(임시), ConfigMap/Secret mount | 스케줄/컨슈머 분리 실행 |
 
-### **7.5 deployment.yml 예시(api)**
+### **8.5 deployment.yml 예시(api)**
 
 ```yaml
 apiVersion: apps/v1
@@ -473,7 +500,7 @@ spec:
 
 ---
 
-## **8. 적용 순서(우선 적용 순서)**
+## **9. 적용 순서(우선 적용 순서)**
 
 1. `Namespace`, `Label/Selector`, `Service`, `Deployment(api/chat)`
 2. `Probe`, `PDB`, `PriorityClass`, `ResourceQuota/LimitRange`
@@ -485,7 +512,7 @@ spec:
 
 ---
 
-## **9. 1개월 실행 범위 (운영 신뢰성 우선)**
+## **10. 1개월 실행 범위 (운영 신뢰성 우선)**
 
 오케스트레이션 전환은 한 번에 이루어지지 않는다. 1개월 내에는 신뢰성 확보의 기반을 다지는 데 집중한다.
 
@@ -498,7 +525,7 @@ spec:
 
 ---
 
-## **10. 성공 기준**
+## **11. 성공 기준**
 
 | # | 성공 기준 | 측정 방법 / 판단 기준 |
 | --- | --- | --- |
