@@ -141,11 +141,9 @@
 
 ## **5. 서비스 배치 결정(워크로드 배치 전략)**
 
+![image copy](image%20copy.png)
 
 이 장에서는 "무엇을 어디에 둘지"를 먼저 확정한다. 이후 6장에서 이 결정을 반영해 클러스터 구성을 설계한다.
-
-<img width="1102" height="736" alt="image" src="https://github.com/user-attachments/assets/bb40b328-77dc-407f-9b64-dbe573104315" />
-
 
 ### **5.1 FE — S3/CloudFront(클러스터 외부)**
 
@@ -242,36 +240,6 @@ kubeadm 클러스터에는 api/chat 중심의 핵심 실시간 경로만 배치�
 - **신뢰성 목표 관점에서 AI는 격리(Blast Radius 최소화)가 우선** — 서비스의 핵심 목표는 평균 성능보다 필수 경로 연속성(제출→검증→상태반영, 채팅→요약반영) 유지. AI 호출 지연/실패는 불가피하므로, 이를 kubeadm 클러스터의 핵심 경로와 분리해 장애 전파를 최소화하는 설계가 합리적
 - **ECS 분리를 통해 운영 단위가 명확해지고, 확장/제어 전략을 AI 특성에 맞게 독립 적용 가능** — ai-worker는 레플리카 확장보다 동시성 상한(in-flight) + 타임아웃/서킷브레이커/재시도 상한이 핵심. ECS로 분리하면 ai-worker의 리소스/스케일 정책을 클러스터와 독립적으로 운영하여, k8s 노드 자원 잠식 없이 AI 비용/실패율/지연을 별도 정책으로 통제 가능
 
-**ECS 운영 정책(요약)**
-
-| 항목 | 내용 |
-| --- | --- |
-| 배치 위치 | ECS 서비스 (내부 전용) |
-| 외부 노출 | 금지 (`api(kubeadm) -> ai-worker(ECS)` 내부 호출만) |
-| desired count | 1~2 |
-| in-flight 상한 | 컨테이너 2, 전역 4 |
-| timeout | connect 짧게, 전체 처리 타임아웃 상한 |
-| retry | 최대 2회 + 지수 백오프 + jitter |
-| circuit-breaker | 실패율 기반 Open |
-
-**관측(필수)**
-
-- RunPod 호출 성공/실패율
-- 외부 호출 지연(p95/p99)
-- 재시도 횟수
-- in-flight
-- 큐 backlog(있다면)
-
-### **5.5 라우팅/도메인 정리(CloudFront → ALB, 내부 호출 경로)**
-
-- 외부 진입: CloudFront
-- CloudFront 라우팅:
-    - `/` 및 정적 자산 -> S3(FE)
-    - `/api/*`, `/ws/*`(또는 `/chat/*`) -> ALB(kubeadm Ingress)
-- 내부 호출:
-    - `chat -> api` (필요 시)
-    - `api -> ai-worker(ECS) -> RunPod`
-
 ---
 
 ## **6. Kubeadm 클러스터 설계(클러스터 구성)**
@@ -332,6 +300,50 @@ kubeadm 클러스터에는 api/chat 중심의 핵심 실시간 경로만 배치�
 - `api-worker`는 보수적으로 시작 후 점진 튜닝
 - CA(Cluster Autoscaler)는 운영 성숙 단계에서 도입
 
+### **6.7 Kubeadm 초기화/조인 명세(예시)**
+
+**Control Plane 초기화**
+
+```bash
+sudo kubeadm init \
+  --apiserver-advertise-address=10.1.10.11 \
+  --pod-network-cidr=192.168.0.0/16 \
+  --service-cidr=172.16.0.0/16 \
+  --cri-socket=unix:///run/containerd/containerd.sock
+```
+
+**Worker 조인 토큰 생성**
+
+```bash
+sudo kubeadm token create --print-join-command
+```
+
+**Worker 노드 조인(예시)**
+
+```bash
+sudo kubeadm join 10.1.10.11:6443 \
+  --token <token> \
+  --discovery-token-ca-cert-hash sha256:<hash>
+```
+
+**운영 메모**
+
+- 토큰/해시는 보안 정보로 취급하고 문서에는 마스킹된 예시만 기록한다.
+- CNI(Calico) 적용 후 `kubectl get nodes`가 `Ready` 상태인지 확인한다.
+
+### **6.8 GitOps/배포 고도화(ArgoCD + Helm)**
+
+- Helm:
+  - `api`, `chat`, `api-worker`를 각각 chart(values 분리)로 관리
+  - 환경별 값(`values-dev.yaml`, `values-prod.yaml`) 분리
+- ArgoCD:
+  - `Application` 단위로 서비스별 동기화
+  - 브랜치 전략: `main`(배포 기준), PR 머지 후 자동 동기화
+  - sync policy: 운영은 기본 `manual`, 검증 후 `auto-prune/self-heal` 단계적 적용
+- 기대 효과:
+  - 기존 Docker 수동 배포 대비 배포 이력/롤백/드리프트 추적이 명확해짐
+  - 선언형 스펙 기반으로 운영 표준 재현성 확보
+
 ---
 
 ## **7. 워크로드 설계(클러스터에 올라가는 것만)**
@@ -343,7 +355,7 @@ kubeadm 클러스터에는 api/chat 중심의 핵심 실시간 경로만 배치�
 1. `api` (Spring Boot)
     - 역할: 핵심 비즈니스 API, 인증/DB 반영
     - 통신: `api -> DB`, `api -> ai-worker(ECS)`
-2. `chat (WebSocket/SSE)`
+2. `chat` (WebSocket/SSE)
     - 역할: 실시간 연결 유지
     - 통신: `chat -> api`(필요 시)
 3. `api-worker` (스케줄러 + 컨슈머)
@@ -369,15 +381,82 @@ kubeadm 클러스터에는 api/chat 중심의 핵심 실시간 경로만 배치�
 - CronJob: 클러스터 내부 배치만 적용
 - 월요일 추천 배치가 ECS로 이동한다면 해당 CronJob은 클러스터에서 제거한다.
 
+### **7.4 포트/볼륨 구성 명세(초기안)**
+
+| 컴포넌트 | 컨테이너 포트 | Service 포트 | 볼륨 구성 | 비고 |
+| --- | --- | --- | --- | --- |
+| api | 8080 | 8080 (ClusterIP) | `emptyDir`(임시), 로그는 stdout | 상태 데이터는 RDS 사용 |
+| chat | 8081 | 8081 (ClusterIP) | `emptyDir`(임시) | 세션 고정 저장소 미사용 |
+| api-worker | 8082(health) | 내부 전용 필요 시 8082 | `emptyDir`(임시), ConfigMap/Secret mount | 스케줄/컨슈머 분리 실행 |
+
+### **7.5 deployment.yml 예시(api)**
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: prod
+  labels:
+    app: doktori
+    component: api
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      component: api
+  template:
+    metadata:
+      labels:
+        app: doktori
+        component: api
+    spec:
+      priorityClassName: high-priority
+      containers:
+        - name: api
+          image: ghcr.io/doktori/api:2026.03.05
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: api-config
+            - secretRef:
+                name: api-secret
+          resources:
+            requests:
+              cpu: "300m"
+              memory: "512Mi"
+            limits:
+              cpu: "800m"
+              memory: "1Gi"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            periodSeconds: 10
+```
+
 ---
 
 ## **8. 적용 순서(우선 적용 순서)**
 
 1. `Namespace`, `Label/Selector`, `Service`, `Deployment(api/chat)`
 2. `Probe`, `PDB`, `PriorityClass`, `ResourceQuota/LimitRange`
-3. `Deployment(api-worker)` 및 중복 실행 방지 정책
-4. `HPA(api/chat)` 적용 후 메트릭 기반 튜닝
-5. 운영 성숙 후 `CA` 도입 검토
+3. `kubeadm init/join` 실행 및 CNI(Calico) 적용
+4. `Deployment(api-worker)` 및 중복 실행 방지 정책
+5. `HPA(api/chat)` 적용 후 메트릭 기반 튜닝
+6. Helm chart 정리 -> ArgoCD Application 연결
+7. 운영 성숙 후 `CA` 도입 검토
 
 ---
 
