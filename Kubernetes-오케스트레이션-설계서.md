@@ -304,6 +304,21 @@ kubeadm 클러스터에는 api/chat 중심의 핵심 실시간 경로만 배치�
 - `/` 경로는 S3(FE)로 처리한다.
 - ALB/Ingress는 클러스터 내부 `api-svc`, `chat-svc`로만 라우팅한다.
 
+**Ingress 선택지 비교 (회의 전 검토안)**
+
+| 항목 | ALB Controller | Ingress Nginx | Gateway API | NodePort |
+| --- | --- | --- | --- | --- |
+| 운영 난이도 | 낮음~중간 | 중간~높음 | 중간~높음 | 낮음 |
+| AWS 통합 | 매우 높음 | 중간 | 중간 | 낮음 |
+| L7 커스터마이징 | 중간 | 높음 | 높음(확장형) | 낮음 |
+| 표준성/미래 확장 | 중간 | 중간 | 높음 | 낮음 |
+| 보안/운영 통제 | 높음 | 높음(직접 운영 필요) | 높음 | 낮음 |
+
+**결론(현재 상태): 미정**
+
+- 위 4개 옵션은 회의에서 최종 결정한다.
+- 결정 기준은 운영 복잡도, 실시간 경로 안정성, 필요한 L7 정책 범위로 둔다.
+
 ### **6.4 기본 리소스 구조(Namespace/Label/Service)**
 
 - Namespace: `prod`(또는 `doktori`) 단일 시작
@@ -364,6 +379,38 @@ sudo kubeadm join 10.1.10.11:6443 \
 - 토큰/해시는 보안 정보로 취급하고 문서에는 마스킹된 예시만 기록한다.
 - CNI(Calico) 적용 후 `kubectl get nodes`가 `Ready` 상태인지 확인한다.
 
+### **6.8 노드 간 통신 방식(운영 관점)**
+
+1. 제어면 통신
+- worker의 kubelet은 control plane API Server(`:6443`)와 통신해 스케줄링/상태 보고를 수행한다.
+- Scheduler/Controller Manager는 API Server를 통해 desired state를 조정한다.
+
+2. 데이터면 통신
+- Pod-to-Pod 통신은 CNI(Calico)가 담당한다.
+- ClusterIP(`api-svc`, `chat-svc`)는 kube-proxy를 통해 Pod Endpoint로 라우팅된다.
+
+3. 이름 해석 및 서비스 디스커버리
+- CoreDNS가 서비스 이름(`api-svc.prod.svc.cluster.local`) 해석을 제공한다.
+- 애플리케이션은 고정 IP 대신 Service DNS를 우선 사용한다.
+
+4. 외부 트래픽 경로
+- `User -> CloudFront -> ALB -> Ingress -> api/chat Service -> Pod`
+- 프라이빗 노드의 외부 아웃바운드는 NAT 경로를 사용한다.
+
+### **6.9 장애 시 재시작/복구 정책**
+
+- Pod 재시작:
+  - Deployment Pod는 `restartPolicy: Always`로 노드/컨테이너 장애 시 자동 복구
+- 프로브 기반 복구:
+  - `livenessProbe` 실패 시 컨테이너 재시작
+  - `readinessProbe` 실패 시 트래픽 제외(장애 전파 최소화)
+- 롤링/가용성:
+  - `maxUnavailable=0`, `maxSurge=1`, PDB로 배포 중 가용성 유지
+- 배치 작업 복구:
+  - CronJob은 `backoffLimit`, `activeDeadlineSeconds`로 재시도/실행 시간 상한 제어
+- 운영 기준:
+  - CrashLoopBackOff 5분 이상 지속 시 알림 및 롤백/이미지 핫픽스 판단
+
 ---
 
 ## **7. 워크로드 설계**
@@ -392,6 +439,16 @@ sudo kubeadm join 10.1.10.11:6443 \
 | --- | --- | --- | --- | --- |
 | api | 2 / 4 | `cpu 300m / 800m`, `mem 512Mi / 1GB` | CPU 60% | PDB `minAvailable: 2`, `maxUnavailable: 0` |
 | chat | 2 / 4 | `cpu 300m / 1c`, `mem 512Mi / 1.5GB` | CPU 60% 또는 연결수 기반 | PDB `minAvailable: 1`, `maxUnavailable: 0` |
+
+**복제본/스펙 산정 근거(초기값)**
+
+- `api 2~4`:
+  - 기본 2개로 무중단 배포와 최소 가용성 확보, CPU 60% 초과 구간에서 최대 4개까지 확장
+- `chat 2~4`:
+  - 연결 유지 경로 보호를 위해 기본 2개 유지, 피크(동시 접속 증가) 시 4개까지 확장
+- 리소스 기준:
+  - `request`는 최소 보장치(스케줄링 기준), `limit`은 최대 사용 상한으로 설정
+  - chat은 지연 민감 경로라 api 대비 높은 상한(1c/1.5GB)으로 버스트 대응
 
 ### **7.3 배포/복구 컨트롤러(Deployment/CronJob 등)**
 
@@ -464,6 +521,69 @@ spec:
             periodSeconds: 10
 ```
 
+### **7.6 deployment.yml 예시(chat)**
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat
+  namespace: prod
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      component: chat
+  template:
+    metadata:
+      labels:
+        app: doktori
+        component: chat
+    spec:
+      containers:
+        - name: chat
+          image: ghcr.io/doktori/chat:2026.03.05
+          ports:
+            - containerPort: 8081
+          resources:
+            requests:
+              cpu: "300m"
+              memory: "512Mi"
+            limits:
+              cpu: "1"
+              memory: "1536Mi"
+```
+
+### **7.7 cronjob.yml 예시(미팅 스케줄러)**
+
+```yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: meeting-scheduler-hourly
+  namespace: prod
+spec:
+  schedule: "0 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 180
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: meeting-scheduler
+              image: ghcr.io/doktori/api:2026.03.05
+              command: ["java","-jar","app.jar","--job=meeting-scheduler"]
+```
+
 ---
 
 ## **8. GitOps/배포 고도화(ArgoCD + Helm)**
@@ -489,7 +609,22 @@ spec:
 4. ArgoCD가 `main` 기준으로 `api/chat` Application 동기화
 5. 배포 후 상태(Healthy/Synced), 이벤트, 롤백 이력 확인
 
-### **8.4 운영 모델(Helm + ArgoCD)**
+### **8.4 전환 절차(현재 수동 배포 -> GitOps)**
+
+1. 1단계: 매니페스트/Helm 정리
+- 기존 수동 배포 옵션을 Helm values로 수집하고 `dev/prod` 값 분리
+
+2. 2단계: CI 연결
+- 이미지 빌드/푸시 자동화 및 values의 이미지 태그 갱신 자동화
+
+3. 3단계: ArgoCD 연결
+- `api/chat` Application 등록 후 초기 sync는 `manual`로 운영
+
+4. 4단계: 안정화 후 자동화 확대
+- 운영 지표 안정 시 `auto-prune/self-heal` 단계적 활성화
+- 롤백 표준 절차를 Runbook으로 고정
+
+### **8.5 운영 모델(Helm + ArgoCD)**
 
 - Helm:
   - `api`, `chat`를 각각 chart(values 분리)로 관리
@@ -499,7 +634,7 @@ spec:
   - 브랜치 전략: `main`(배포 기준), PR 머지 후 동기화
   - sync policy: 운영은 기본 `manual`, 검증 후 `auto-prune/self-heal` 단계적 적용
 
-### **8.5 기대 효과**
+### **8.6 기대 효과**
 
 - 기존 Docker 수동 배포 대비 배포 이력/롤백/드리프트 추적이 명확해짐
 - 선언형 스펙 기반으로 운영 표준 재현성 확보
@@ -518,26 +653,22 @@ spec:
 
 ---
 
-## **10. 1개월 실행 범위 (운영 신뢰성 우선)**
+## **12. 운영 시나리오**
 
-오케스트레이션 전환은 한 번에 이루어지지 않는다. 1개월 내에는 신뢰성 확보의 기반을 다지는 데 집중한다.
+### **12.1 노드 장애 시 서비스 유지 시나리오**
 
-| # | 실행 항목 | 목적 및 기대 효과 |
-| --- | --- | --- |
-| 1 | 오케스트레이션 표준 템플릿 수립 | 서비스별 Deployment·HPA·Probe·PDB 설정을 공통 템플릿으로 정의해 배포·복구 일관성 확보 |
-| 2 | prod-api 1차 전환 또는 PoC 검증 | 가장 안정된 서비스부터 클러스터 전환을 검증해 이후 chat·worker 운영 리스크를 낮춤 |
-| 3 | 검증 파이프라인 연속성 지표 관측 | 제출→검증→상태 반영 흐름의 지연·실패율을 관측해 필수 경로 이상 신호를 조기 감지 |
-| 4 | 롤백 Runbook·온콜 대응 절차 정리 | 장애 발생 시 10분 내 롤백 완료를 목표로 표준 절차 문서화 및 팀 공유 |
+1. worker-1 장애 발생
+2. 해당 노드 Pod가 NotReady로 전환
+3. Kubernetes가 worker-2에 대체 Pod 재스케줄
+4. readiness 통과 Pod만 Service Endpoint에 재편입
+5. 사용자 체감은 일시 지연 후 정상화(전체 중단 방지)
 
----
+### **12.2 롤링 업데이트 시나리오(api)**
 
-## **11. 성공 기준**
-
-| # | 성공 기준 | 측정 방법 / 판단 기준 |
-| --- | --- | --- |
-| 1 | 피크 시간에도 핵심 흐름 유지 | 모임 탐색·참여 → 독후감 제출 → AI 검증 경로의 p99 응답시간 기준값 이하 유지 |
-| 2 | 배포 실패 시 10분 내 롤백 가능 | `kubectl rollout undo` 절차 기반, 실제 장애 훈련으로 검증 |
-| 3 | 서비스별 장애 격리 | chat 장애가 api 경로에 전파되지 않음을 장애 시나리오 테스트로 확인 |
-| 4 | 운영 문서와 배포 스펙 1:1 정합 | 실제 클러스터 리소스와 설계서 내용이 일치. 월 1회 이상 정합성 점검 시행 |
+1. 새 이미지 배포 시작(`maxUnavailable=0`, `maxSurge=1`)
+2. 신규 Pod 기동 -> readiness 통과
+3. 기존 Pod 순차 종료
+4. 실패 시 `kubectl rollout undo`로 이전 Revision 복귀
+5. 목표: 10분 내 롤백 완료
 
 ---
