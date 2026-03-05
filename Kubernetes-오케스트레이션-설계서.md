@@ -271,53 +271,129 @@ kubeadm 클러스터에는 api/chat 중심의 핵심 실시간 경로만 배치�
 
 ### **6.2 네트워크/CNI**
 
-**네트워크 / CNI**
+**결정**
 
-- 최종 결정(현재 단계): `Calico`
-- CNI: Cilium 또는 Calico (eBPF 기반 관측 가능성 확보 시 Cilium 권장)
+CNI는 `Calico`를 채택한다.
+
 - Pod CIDR: `192.168.0.0/16`
 - Service CIDR: `172.16.0.0/16`
 - 기존 prod VPC(`10.1.0.0/16`)와 CIDR가 겹치지 않도록 분리 설계
 
-**CNI 비교 (Calico vs Cilium vs Flannel)**
+**비교**
 
 | 항목 | Calico | Cilium | Flannel |
 | --- | --- | --- | --- |
-| 데이터플레인 | iptables/eBPF(옵션) | eBPF 중심 | VXLAN 오버레이 |
-| 도입 난이도 | 상대적으로 낮음 | 상대적으로 높음 | 낮음 |
-| 운영 안정성(초기) | 높음(레퍼런스 풍부) | 높음(고급 기능 활용 시 학습 필요) | 높음(구조가 단순하여 장애 포인트 적음) |
-| NetworkPolicy | 강점 | 강점 + L7 확장 용이 | 미지원 |
-| 관측성 | 기본 수준(별도 도구 조합) | Hubble 등 내장 관측 강점 | 없음(외부 도구 전적 의존) |
-| 성능/고급 제어 | 충분 | 고성능/고급 제어 강점 | 기본 수준(오버레이 오버헤드 존재) |
-| 우리 팀 현재 적합성 | 빠른 안정화에 유리 | 관측/고급 운영 역량 확보 시 유리 | 최소 복잡도로 시작, NetworkPolicy 불필요 시 적합 |
+| NetworkPolicy 지원 | 네이티브 (L3/L4) | 네이티브 (L3/L4/L7) | 미지원 (별도 플러그인 필요) |
+| 성능 오버헤드 | 낮음 (iptables/eBPF 선택) | 낮음 (eBPF 기반) | 낮음 (VXLAN 단순 오버레이) |
+| 운영 복잡도 | 중간 | 높음 (커널 버전 의존, 학습 곡선) | 낮음 |
+| 관측성 | 기본 | 우수 (Hubble 내장) | 제한적 |
+| 커뮤니티/문서 | 성숙 | 성숙 (성장 중) | 성숙 |
+| kubeadm 호환성 | 우수 | 우수 (커널 5.10+ 권장) | 우수 |
 
-**기술 선택 이유 (현재 단계 권고)**
+**결정 근거**
 
-1. 현재 팀의 보안 정책에 따라 3-tier 아키텍처를 사용하고 있다. 이와 비슷한 방식의 네트워크 환경을 구현하기 위해서 NetworkPolicy를 지원하지 않는 Flannel은 후보에서 제외한다.
-2. 현재는 "신뢰성 있는 운영 기준 확립"이 우선이므로, 초기 학습/운영 부담이 낮은 `Calico`를 1차 기본값으로 선택한다.
-3. 필수 경로 보호(채팅/검증)와 장애 격리에 필요한 NetworkPolicy 요구사항은 Calico로 충분히 충족 가능하다.
-4. 관측 고도화와 세밀한 트래픽 제어 요구가 커지는 시점(예: 멀티 노드 확장 후)에는 `Cilium` 전환 또는 신규 클러스터에서 Cilium 채택을 재평가한다.
+1. **NetworkPolicy 기반 격리가 필수** — api/chat/api-worker 간 불필요한 통신을 차단하고 네임스페이스 단위 정책을 강제하는 것이 신뢰성 설계의 기본 전제다. Flannel은 NetworkPolicy를 자체 지원하지 않으므로 제외
+2. **운영 복잡도 우선** — Cilium의 L7 정책·Hubble 관측성은 매력적이나, eBPF 기반 구성은 커널 버전 의존성과 디버깅 난이도가 높다. 현재 팀 숙련도와 kubeadm 직접 운영 부담을 고려하면 Calico의 iptables 모드가 초기 안정성 확보에 유리
+3. **kubeadm 생태계 검증** — Calico는 kubeadm 공식 문서에서 1순위로 안내되는 CNI이며, 트러블슈팅 레퍼런스가 풍부
 
-### **6.3 Ingress/트래픽 경로**
+**재검토 트리거**
 
-- CloudFront에서 `/api/*`, `/ws/*`를 ALB로 전달한다.
-- `/` 경로는 S3(FE)로 처리한다.
-- ALB/Ingress는 클러스터 내부 `api-svc`, `chat-svc`로만 라우팅한다.
+- L7 수준 NetworkPolicy(HTTP 메서드/경로 기반 차단)가 필요해질 때
+- 네트워크 관측성(Hubble 수준)이 운영 필수 요건이 될 때
+- 클러스터 규모가 커져 eBPF 기반 데이터플레인의 성능 이점이 실측으로 유의미해질 때
 
-**Ingress 선택지 비교 (회의 전 검토안)**
+### **6.3 진입점 아키텍처(Gateway API + NGINX Gateway Fabric)**
 
-| 항목 | ALB Controller | Ingress Nginx | Gateway API | NodePort |
-| --- | --- | --- | --- | --- |
-| 운영 난이도 | 낮음~중간 | 중간~높음 | 중간~높음 | 낮음 |
-| AWS 통합 | 매우 높음 | 중간 | 중간 | 낮음 |
-| L7 커스터마이징 | 중간 | 높음 | 높음(확장형) | 낮음 |
-| 표준성/미래 확장 | 중간 | 중간 | 높음 | 낮음 |
-| 보안/운영 통제 | 높음 | 높음(직접 운영 필요) | 높음 | 낮음 |
+#### **6.3.1 트래픽 진입 표준: Ingress vs Gateway API**
 
-**결론(현재 상태): 미정**
+**결정**
 
-- 위 4개 옵션은 회의에서 최종 결정한다.
-- 결정 기준은 운영 복잡도, 실시간 경로 안정성, 필요한 L7 정책 범위로 둔다.
+클러스터 진입점 표준으로 `Gateway API`를 채택한다. Ingress 리소스는 사용하지 않는다.
+
+**비교**
+
+| 항목 | Ingress | Gateway API |
+| --- | --- | --- |
+| 상태 | GA (v1.19~) — 사실상 레거시 | GA (v1.0, 2023~) — Kubernetes 공식 후속 표준 |
+| 라우팅 표현력 | 호스트/경로 기반. 고급 기능은 구현체별 annotation 의존 | HTTPRoute/GRPCRoute/TLSRoute 등 typed route로 표준화 |
+| 구현체 종속성 | annotation이 구현체마다 다름 → 교체 시 manifest 전면 수정 | GatewayClass 교체만으로 구현체 전환 가능 |
+| 역할 분리 | 단일 리소스에 인프라·앱 설정 혼재 | Gateway(인프라) / Route(앱) 분리 → 권한 위임 가능 |
+| WebSocket/SSE | annotation으로 활성화 (구현체 의존) | HTTPRoute 표준 스펙으로 지원 |
+| 트래픽 분할 | 미지원 (annotation 또는 별도 CRD) | HTTPRoute `backendRefs` weight로 표준 지원 |
+| TLS 종료 | Ingress 리소스 내 설정 | Gateway `listeners`에서 선언적 설정 |
+
+**결정 근거**
+
+1. **레거시 부재** — 신규 kubeadm 클러스터이므로 기존 Ingress manifest가 없다. 마이그레이션 부담 없이 Gateway API를 바로 적용할 수 있는 최적 시점
+2. **구현체 이식성** — Gateway API는 GatewayClass를 교체하는 것만으로 NGINX → Envoy, Traefik 등으로 전환할 수 있다. 특정 구현체의 annotation에 종속되지 않으므로, 향후 요구사항 변화 시 전환 비용이 낮음
+3. **필요 기능이 GA 범위 안에 있음** — 호스트/경로 라우팅, 트래픽 분할(카나리), 헤더 매칭, TLS 종료, HTTP→HTTPS 리다이렉트 — 모두 HTTPRoute GA 스펙으로 지원됨. 현재 단계에서 Gateway API가 커버하지 못하는 기능 요구가 없음
+4. **역할 분리** — Gateway(인프라)와 HTTPRoute(서비스 단위)를 분리해 관리할 수 있어, 서비스별 라우팅 변경이 인프라 설정에 영향을 주지 않음
+
+#### **6.3.2 Gateway API 구현체 선택**
+
+**결정**
+
+Gateway API 구현체로 `NGINX Gateway Fabric`을 채택한다.
+
+**비교**
+
+| 항목 | NGINX Gateway Fabric | Envoy Gateway | Traefik | Kong Gateway | Istio Gateway |
+| --- | --- | --- | --- | --- | --- |
+| Gateway API 준수 | GA conformant | GA conformant | GA conformant (v3.1+) | GA conformant | GA conformant |
+| 데이터플레인 | NGINX | Envoy | Traefik 자체 | Kong (NGINX 기반) | Envoy |
+| HTTP/WebSocket/SSE | 네이티브 지원 | 네이티브 지원 | 네이티브 지원 | 네이티브 지원 | 네이티브 지원 |
+| gRPC/고급 L7 | 기본 수준 | 우수 | 기본 수준 | 우수 | 우수 |
+| 리소스 풋프린트 | 경량 | 중간 | 경량 | 중간~무거움 | 무거움 (사이드카/ambient) |
+| 운영 복잡도 | 낮음 | 중간 | 낮음 | 중간 | 높음 (서비스 메시 전제) |
+| 팀 친숙도 | **높음** (기존 NGINX 운영 경험) | 낮음 | 낮음 | 낮음 | 낮음 |
+| 커뮤니티/성숙도 | F5 공식, 성숙 | CNCF, 성장 중 | 성숙 | 성숙 (Enterprise 중심) | 성숙 |
+
+**결정 근거**
+
+1. **팀 친숙도** — 현재 팀이 NGINX 기반 리버스 프록시를 운영해 왔으므로, 디버깅·설정·트러블슈팅에서 학습 곡선이 가장 낮음
+2. **트래픽 특성 적합성** — 우리 서비스 트래픽은 HTTP REST + WebSocket + SSE가 전부다. Envoy가 강점을 가지는 gRPC 스트리밍, 고급 L7 필터 체인, xDS 동적 설정 같은 기능이 현재 필요하지 않다. 이 트래픽 프로파일에서 NGINX와 Envoy의 성능 차이는 유의미하지 않음
+3. **Gateway API 이식성이 보험** — Gateway API를 채택했기 때문에, 향후 Envoy Gateway나 다른 구현체로 전환이 필요해지더라도 GatewayClass + 구현체만 교체하면 된다. HTTPRoute manifest는 그대로 유지되므로 초기 선택의 잠금(lock-in) 리스크가 낮음
+4. **리소스 효율** — NGINX Gateway Fabric은 Envoy 대비 메모리 풋프린트가 작고, Istio처럼 사이드카/ambient 계층을 요구하지 않아 2대 워커 노드 구성에서 자원 부담이 적음
+
+#### **6.3.3 ALB Ingress Controller 미채택 사유**
+
+AWS Load Balancer Controller(ALB 모드)는 검토 대상에 포함했으나 채택하지 않는다.
+
+| 사유 | 설명 |
+| --- | --- |
+| **kubeadm 호환성** | AWS Load Balancer Controller는 EKS 환경에 최적화되어 있다. kubeadm 클러스터에서는 IAM 자격 증명 구성, VPC/서브넷 태깅, Cloud Controller Manager 설정 등 추가 작업이 필요하며, 공식 지원 범위 밖의 운영 부담이 발생한다 |
+| **아키텍처 중복** | ALB는 L7 로드밸런서이므로, 클러스터 내부 Gateway(L7)와 기능이 중복된다. NLB(L4) + 클러스터 내부 Gateway(L7)로 계층을 분리하는 것이 역할이 명확하고 디버깅이 용이하다 |
+| **비용 구조** | IngressGroup 미사용 시 Ingress 리소스마다 ALB가 생성되어 기본 비용(~$16.2/월·개)이 누적된다. IngressGroup으로 통합할 수 있으나, 이 경우에도 kubeadm 호환성 문제는 해소되지 않는다. NLB 1대 + NGINX Gateway Fabric(워커 노드 기존 자원 활용)이 비용 효율적이다 |
+| **설계 목적과의 충돌** | kubeadm 선택의 목적은 Kubernetes 표준 객체로 운영 원칙을 학습·검증하는 것이다(4.4절). AWS 전용 컨트롤러 의존은 이 목적과 충돌하며, EKS 전환 시 오히려 재설계가 필요해질 수 있다 |
+
+#### **6.3.4 최종 트래픽 경로**
+
+```
+사용자 → CloudFront ─┬─ /*, 정적 자산 ──→ S3 (FE)
+                      │
+                      └─ /api/*, /ws/* ──→ NLB (L4)
+                                            │
+                                            ▼
+                                     NGINX Gateway Fabric (L7)
+                                       ├─ /api/* ──→ api-svc (ClusterIP:8080)
+                                       └─ /ws/*  ──→ chat-svc (ClusterIP:8081)
+```
+
+**진입점 정책(요약)**
+
+| 항목 | 내용 |
+| --- | --- |
+| 외부 LB | NLB (L4, TCP/TLS) |
+| TLS 종료 | NLB 또는 Gateway `listeners`에서 종료 (단일 지점) |
+| 클러스터 내부 라우팅 | Gateway → HTTPRoute → ClusterIP Service |
+| WebSocket 업그레이드 | HTTPRoute 표준 스펙으로 처리 (별도 annotation 불필요) |
+| 카나리 배포 | HTTPRoute `backendRefs` weight 기반 트래픽 분할 |
+
+**재검토 트리거**
+
+- gRPC 스트리밍, 고급 L7 필터(요청 변환, 속도 제한 등)가 필요해져 NGINX Gateway Fabric으로 충족이 안 될 때
+- EKS 전환 시 ALB + AWS Gateway API Controller 조합 재평가
+- 서비스 메시(mTLS, 분산 트레이싱) 요구가 생길 때 Istio/Cilium 기반 재검토
 
 ### **6.4 기본 리소스 구조(Namespace/Label/Service)**
 
